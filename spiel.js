@@ -68,13 +68,15 @@
   };
   
   let collections = [], selected = null;
-  let particles = []; // Konfetti / Partikel für Erfolgseffekt
+  let uhr = 0; // Taktgeber für Animationen, läuft nur während der Runde
 
   // --- KRONK CHARAKTER, FREISCHALT-SYSTEM & LERNSTAND ---
   const kronkLevel = [
     { id: 'kronk', name: 'Standard Kronk', pointsNeeded: 0 },
-    { id: 'kronk_silber', name: 'Silberner Kronk', pointsNeeded: 1000 },
-    { id: 'kronk_gold', name: 'Goldener Kronk', pointsNeeded: 2500 }
+    { id: 'kronk_silber', name: 'Silberner Kronk', pointsNeeded: 1000, spur: ['#ffffff', '#dbe6f7'] },
+    { id: 'kronk_gold', name: 'Goldener Kronk', pointsNeeded: 2500, spur: ['#ffd54a', '#fff3b8'] },
+    { id: 'kronk_kapitaen', name: 'Kapitän Kronk', pointsNeeded: 5000, spur: ['#7fd4ff', '#ffffff'] },
+    { id: 'kronk_galaxie', name: 'Galaxie-Kronk', pointsNeeded: 10000, spur: ['#ff9be8', '#c79bff', '#ffffff'] }
   ];
   window.KRONK_FIGUREN = kronkLevel; // start.js zeigt auch gesperrte Figuren
   let gesamtPunkte = 0;
@@ -271,7 +273,7 @@
     renderHeight = H;
     questions = []; index = 0; score = 0; camera = 0; oldRows = []; row = null; player = null;
     hold = 0; apexUsed = false; failText = ""; celebration = 0; accumulator = 0; last = 0; facing = 1;
-    particles = []; sinkt = false; laufzeit = 0; letzteZeit = -1;
+    sinkt = false; laufzeit = 0; letzteZeit = -1;
     renderAnswerControls();
     clearInput(); zeigePunkte();
     $("pause").disabled = true; $("pause").textContent = "Pause";
@@ -361,7 +363,7 @@
         [answers[sameLane], answers[other]] = [answers[other], answers[sameLane]];
       }
     }
-    return { y, q, platforms: answers.map((a, i) => ({
+    return { y, q, geboren: uhr, platforms: answers.map((a, i) => ({
       ...a, 
       x: margin + i * (width + gap), 
       width, 
@@ -416,6 +418,8 @@
 
   function setQuestion() {
     $("question").textContent = row.q.frage;
+    const karte = document.querySelector(".question");
+    karte.classList.remove("neu"); void karte.offsetWidth; karte.classList.add("neu");
     zeigePunkte();
     $("progress").textContent = `Aufgabe ${index + 1} von ${questions.length}`;
     $("status").textContent = "Füße auf eine richtige Plattform!";
@@ -530,7 +534,7 @@
       : { x: W / 2, y: row.y + GAP, vy: -JUMP };
     hold = spielart === "landung" ? SINK_TIME : 0;
     sinkt = false; apexUsed = false; failText = ""; celebration = 0;
-    accumulator = 0; last = 0; facing = 1; particles = [];
+    accumulator = 0; last = 0; facing = 1;
     consecutiveCorrect = 0; currentThinking = thinking;
     mode = "playing"; clearInput(); $("overlay").hidden = true;
     $("pause").disabled = false; $("pause").textContent = "Pause";
@@ -577,15 +581,6 @@
   function step(dt) {
     if (mode !== "playing" || $("unlock-dialog").open) return;
     
-    // Partikel aktualisieren
-    particles.forEach(p => {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 400 * dt;
-      p.life -= dt;
-    });
-    particles = particles.filter(p => p.life > 0);
-
     const left = keys.has("ArrowLeft") || [...pointers.values()].includes(-1);
     const right = keys.has("ArrowRight") || [...pointers.values()].includes(1);
     const direction = Number(right) - Number(left);
@@ -637,18 +632,7 @@
           pruefeFreischaltungen();
           speichereSpielstand();
           
-          // Konfetti / Partikel erzeugen
-          for (let i = 0; i < 15; i++) {
-            particles.push({
-              x: player.x,
-              y: row.y,
-              vx: (Math.random() - 0.5) * 250,
-              vy: Math.random() * -300 - 50,
-              color: Math.random() > 0.5 ? "#2ecc71" : "#ff9900",
-              size: Math.random() * 6 + 4,
-              life: 0.6
-            });
-          }
+          landeEffekte(player.x, row.y);
 
           // Grünes Aufleuchten auslösen
           const pf = document.querySelector(".playfield");
@@ -657,13 +641,15 @@
           pf.classList.add("success-flash");
 
           zeigePunkte();
-          hit.solved = true;
+          hit.solved = true; hit.geloest = uhr;
           player.y = row.y; player.vy = -JUMP; hold = 0; apexUsed = false; celebration = .5;
           oldRows.push(row); oldRows = oldRows.slice(-1); index++;
           if (index === questions.length) { finish(true); return; }
           row = makeRow(row.y - GAP, player.x);
           camera = row.y - ROW_Y;
           if (spielart === "landung") {
+            // Nur optisch: Kronk gleitet in die neue Schwebehöhe, statt zu springen.
+            versatz = player.y - (row.y - HOVER);
             player.y = row.y - HOVER; player.vy = 0; sinkt = false; hold = SINK_TIME;
           }
           setQuestion();
@@ -678,7 +664,7 @@
               speichereSpielstand();
           }
 
-          hit.broken = true; failText = `„${hit.text}“ war hier nicht richtig.`;
+          hit.broken = true; hit.bruch = uhr; bruchEffekte(player.x, row.y); failText = `„${hit.text}“ war hier nicht richtig.`;
           $("status").textContent = "Diese Plattform bricht weg …";
           
           const pf = document.querySelector(".playfield");
@@ -692,15 +678,33 @@
   }
   
   /* ================================================================
-     Zeichnen: Höhenwelt, Antwortkarten, Zielhilfe, Denkpause
+     Zeichnen: Höhenwelt, Antworttafeln, Figur, Effekte
+     Alles hier ist reine Optik. Physik und Treffer rechnen weiter mit
+     camera und player; gezeichnet wird mit der weich nachgeführten sicht.
      ================================================================ */
-  const SURFACE = 22;                                  // Höhe der Landefläche mit Ziffer
-  const CARD_PAD_TOP = 12, CARD_PAD_BOTTOM = 14;
+  const RUHIG = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sicht = 0, versatz = 0, stauch = 0, neigung = 0, hoehe = 0, letztesX = null, spurZeit = 0;
+  let effekte = [];
+
+  const SURFACE = 26;                                  // Höhe der Landefläche mit Ziffer
+  const CARD_PAD_TOP = 12, CARD_PAD_BOTTOM = 14, KANTE = 8;
   const ANSWER_SIZES = [24, 22, 20, 18, 16];
   const answerFont = size => `700 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   const UI_FONT = '750 15px system-ui, -apple-system, "Segoe UI", sans-serif';
-  const BLUE = "#293f77", BLUE_DARK = "#172b59", ORANGE = "#ff9900";
-  const GREEN = "#2f8f5b", GREEN_SOFT = "#eaf7ef", RED = "#d3392c", RED_SOFT = "#fdeeec";
+  const BLUE = "#293f77", BLUE_DARK = "#172b59", ORANGE = "#ff9900", RED = "#d3392c";
+  // Farben je Tafel: [Leiste oben, Leiste unten, Kante, Fläche unten, Schrift].
+  // Grün und Rot bleiben „richtig“ und „falsch“ vorbehalten.
+  const TAFELN = [
+    ["#4a7be0", "#2f59b5", "#1f3d82", "#e6eefd", BLUE_DARK],
+    ["#9467dc", "#7346bb", "#4f2c8a", "#f0e9fc", "#35205f"],
+    ["#2396b8", "#147594", "#0c5068", "#e2f3f9", "#0c4256"],
+    ["#cc5ea9", "#a83f86", "#77275d", "#fbe9f5", "#5c1c47"]
+  ];
+  const TAFEL_RICHTIG = ["#45b87a", "#27804f", "#185b36", "#e3f7eb", "#17512f"];
+  const TAFEL_FALSCH = ["#ea6457", "#c03024", "#8a1d14", "#fde8e5", "#7c1f16"];
+
+  const mische = (a, b, t) => a + (b - a) * t;
+  const klemme = t => Math.max(0, Math.min(1, t));
 
   // Farbverlauf mit Rückfallfarbe: in Testumgebungen ohne echten Canvas-Kontext
   // liefert createLinearGradient nichts, dann wird einfach die letzte Farbe benutzt.
@@ -722,6 +726,15 @@
     ctx.arcTo(x, y, x + w, y, rad);
     ctx.closePath();
   }
+  function kreis(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  function stern(x, y, r, zacken = 5, innen = .45) {
+    ctx.beginPath();
+    for (let k = 0; k < zacken * 2; k++) {
+      const w = -Math.PI / 2 + k * Math.PI / zacken, q = k % 2 ? r * innen : r;
+      ctx.lineTo(x + Math.cos(w) * q, y + Math.sin(w) * q);
+    }
+    ctx.closePath(); ctx.fill();
+  }
 
   function textLines(text, maxWidth) {
     const lines = []; let line = "";
@@ -730,6 +743,7 @@
       if (ctx.measureText(next).width <= maxWidth) { line = next; continue; }
       if (line) lines.push(line);
       line = "";
+      if (ctx.measureText(word).width <= maxWidth) { line = word; continue; }
       // Sehr lange Wörter werden getrennt – mit Bindestrich, damit die
       // Trennstelle als solche zu erkennen ist.
       for (const char of word) {
@@ -763,34 +777,104 @@
   }
   function rowHeight(r) { return Math.max(...r.platforms.map(p => cardHeight(r, p))); }
 
-  /* ---------------- Hintergrund: Himmel, Wolken, Höhenleiste ---------------- */
+  /* ---------------- Hintergrund: vom Boden bis zu den Sternen ---------------- */
+  // Himmelsfarben (oben, Mitte, unten) für 0, 45, 75 und 100 Prozent der Route.
+  const HIMMEL = [
+    [0, [104, 173, 240], [178, 218, 250], [253, 247, 230]],
+    [.45, [74, 134, 221], [156, 198, 245], [255, 229, 200]],
+    [.75, [74, 78, 178], [184, 128, 205], [255, 190, 150]],
+    [1, [35, 42, 120], [92, 104, 204], [206, 176, 242]]
+  ];
+  function himmelsfarbe(t, nr) {
+    let i = 1; while (i < HIMMEL.length - 1 && t > HIMMEL[i][0]) i++;
+    const a = HIMMEL[i - 1], b = HIMMEL[i], k = klemme((t - a[0]) / (b[0] - a[0]));
+    return `rgb(${a[nr].map((v, n) => Math.round(mische(v, b[nr][n], k))).join(",")})`;
+  }
   const CLOUDS = [
     { x: 96, y: 60, s: 1.00, d: .16 }, { x: 438, y: 150, s: .72, d: .16 },
     { x: 262, y: 292, s: .58, d: .30 }, { x: 508, y: 386, s: .88, d: .30 },
     { x: 58, y: 434, s: .66, d: .44 }, { x: 344, y: -26, s: .82, d: .44 }
   ];
-  function cloudShape(x, y, s) {
+  const STERNE = Array.from({ length: 46 }, (_, i) => ({ x: (i * 137.5) % W, y: (i * 89.3) % H, r: .8 + (i % 4) * .5 }));
+
+  // Ein einziger Pfad, damit sich halbtransparente Teile nicht überlagern.
+  function wolke(x, y, s) {
     ctx.beginPath();
-    ctx.arc(x, y, 24 * s, 0, Math.PI * 2);
-    ctx.arc(x + 30 * s, y - 13 * s, 31 * s, 0, Math.PI * 2);
-    ctx.arc(x + 64 * s, y + 1 * s, 22 * s, 0, Math.PI * 2);
-    ctx.fill();
-    roundPath(x - 22 * s, y + 2 * s, 108 * s, 22 * s, 11 * s);
+    for (const [dx, dy, r] of [[0, 0, 24], [30, -13, 31], [64, 1, 22], [-20, 11, 13], [86, 11, 13], [32, 6, 20]]) {
+      ctx.moveTo(x + (dx + r) * s, y + dy * s);
+      ctx.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
+    }
     ctx.fill();
   }
+  function huegel(y, hoch, breite, phase, farbe, height) {
+    ctx.fillStyle = farbe; ctx.beginPath(); ctx.moveTo(0, height);
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y - Math.sin(x / breite + phase) * hoch);
+    ctx.lineTo(W, height); ctx.closePath(); ctx.fill();
+  }
+  // Rendsburger Hochbrücke mit Schwebefähre als ferne Silhouette
+  function bruecke(y) {
+    ctx.strokeStyle = "rgba(41,63,119,.34)"; ctx.lineJoin = "round";
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-10, y); ctx.lineTo(W + 10, y); ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.beginPath();
+    const ober = x => y - 20 - 46 * Math.exp(-Math.pow((Math.abs(x - 300) - 120) / 62, 2));
+    for (let x = 80; x < 520; x += 20) {
+      ctx.moveTo(x, ober(x)); ctx.lineTo(x + 20, ober(x + 20));
+      ctx.moveTo(x, y); ctx.lineTo(x, ober(x)); ctx.lineTo(x + 20, y);
+    }
+    for (const x of [180, 420]) {
+      ctx.moveTo(x - 9, y); ctx.lineTo(x - 26, y + 210); ctx.moveTo(x + 9, y); ctx.lineTo(x + 26, y + 210);
+      for (let k = 0; k < 5; k++) {
+        const a = 9 + k * 3.4, b = 12.4 + k * 3.4;
+        ctx.moveTo(x - a, y + k * 42); ctx.lineTo(x + b, y + (k + 1) * 42);
+        ctx.moveTo(x + a, y + k * 42); ctx.lineTo(x - b, y + (k + 1) * 42);
+      }
+    }
+    for (const x of [30, 90, 510, 570]) { ctx.moveTo(x - 5, y); ctx.lineTo(x - 12, y + 210); ctx.moveTo(x + 5, y); ctx.lineTo(x + 12, y + 210); }
+    const f = 300 + (RUHIG ? 0 : Math.sin(uhr * .25) * 70);
+    ctx.moveTo(f - 18, y); ctx.lineTo(f - 14, y + 112); ctx.moveTo(f + 18, y); ctx.lineTo(f + 14, y + 112);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(41,63,119,.42)"; roundPath(f - 24, y + 110, 48, 15, 4); ctx.fill();
+  }
+
   function drawSky(height) {
-    const climb = questions.length ? Math.min(1, index / questions.length) : 0;
-    // Je höher Kronk kommt, desto tiefer und klarer wird der Himmel oben.
-    const top = climb < .34 ? "#dfeaf9" : climb < .67 ? "#cfe0f7" : "#bed4f4";
-    ctx.fillStyle = vGradient(0, height, [[0, top], [.5, "#e9f1fc"], [1, "#fbfcff"]]);
+    ctx.fillStyle = vGradient(0, height, [[0, himmelsfarbe(hoehe, 1)], [.55, himmelsfarbe(hoehe, 2)], [1, himmelsfarbe(hoehe, 3)]]);
     ctx.fillRect(0, 0, W, height);
 
-    const span = height + 260;
-    ctx.fillStyle = "rgba(255,255,255,.62)";
-    for (const c of CLOUDS) {
-      const y = ((c.y - camera * c.d) % span + span) % span - 130;
-      cloudShape(c.x, y, c.s);
+    const nacht = klemme((hoehe - .6) / .3);
+    if (nacht > 0) {
+      ctx.fillStyle = "#ffffff";
+      STERNE.forEach((s, i) => {
+        ctx.globalAlpha = nacht * (RUHIG ? .7 : .55 + .4 * Math.sin(uhr * 2 + i));
+        kreis(s.x, ((s.y - sicht * .05) % height + height) % height, s.r);
+      });
+      ctx.globalAlpha = 1;
     }
+    // Sonne, die beim Aufstieg sinkt; oben wartet der Mond.
+    const sonneY = 96 + hoehe * 420;
+    ctx.fillStyle = "#fff3c4";
+    for (const [r, a] of [[92, .16], [66, .22], [46, .4]]) { ctx.globalAlpha = a * (1 - nacht); kreis(488, sonneY, r); }
+    ctx.globalAlpha = 1 - nacht; ctx.fillStyle = "#ffd866"; kreis(488, sonneY, 32);
+    ctx.globalAlpha = nacht;
+    ctx.fillStyle = "#fdf6dc"; kreis(478, 92, 30);
+    ctx.fillStyle = "rgba(190,176,220,.55)"; kreis(468, 84, 6); kreis(487, 101, 8); kreis(488, 80, 4);
+    ctx.globalAlpha = 1;
+
+    const boden = -sicht * .34;
+    if (boden < 420) {
+      bruecke(206 + boden * .8);
+      huegel(404 + boden, 16, 92, .4, "#a9d3b4", height + 420);
+      huegel(448 + boden, 20, 128, 2.2, "#7dbd92", height + 420);
+    }
+
+    const span = height + 260, breit = W + 240;
+    for (const c of CLOUDS) {
+      const y = ((c.y - sicht * c.d) % span + span) % span - 130;
+      const x = (c.x + (RUHIG ? 0 : uhr * 20 * c.d) + 120) % breit - 120;
+      ctx.globalAlpha = mische(.35 + c.d, .3, nacht);
+      ctx.fillStyle = "#c5d9f1"; wolke(x, y + 5 * c.s, c.s);
+      ctx.fillStyle = "#ffffff"; wolke(x, y, c.s);
+    }
+    ctx.globalAlpha = 1;
     drawRail(height);
   }
 
@@ -799,123 +883,134 @@
     if (!questions.length) return;
     const x = W - 18, top = 54, bottom = height - 54, h = bottom - top;
     if (h <= 20) return;
-    ctx.fillStyle = "rgba(41,63,119,.10)";
-    roundPath(x, top, 9, h, 5); ctx.fill();
-    const done = Math.min(index, questions.length) / questions.length;
-    if (done > 0) {
-      ctx.fillStyle = ORANGE;
-      roundPath(x, bottom - h * done, 9, h * done, 5); ctx.fill();
-    }
-    // Sprossen: eine je Aufgabe, gefüllt sobald geschafft
-    const steps = Math.min(questions.length, 24);
-    for (let i = 0; i < steps; i++) {
-      const cy = bottom - (h * (i + .5)) / steps;
-      ctx.fillStyle = i < index * steps / questions.length ? "#ffffff" : "rgba(41,63,119,.22)";
-      ctx.beginPath(); ctx.arc(x + 4.5, cy, 2.4, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.fillStyle = "rgba(23,43,89,.22)"; roundPath(x - 1, top - 1, 11, h + 2, 6); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.75)"; roundPath(x, top, 9, h, 5); ctx.fill();
+    const y = bottom - h * klemme(hoehe);
+    ctx.fillStyle = ORANGE; roundPath(x, y, 9, bottom - y, 5); ctx.fill();
+    ctx.fillStyle = "#ffffff"; kreis(x + 4.5, y, 9);
+    ctx.fillStyle = ORANGE; kreis(x + 4.5, y, 6);
     // Ziel-Fähnchen ganz oben
-    ctx.fillStyle = BLUE;
-    ctx.beginPath(); ctx.moveTo(x + 4, top - 6); ctx.lineTo(x + 4, top - 26);
-    ctx.lineTo(x + 22, top - 20); ctx.lineTo(x + 4, top - 14); ctx.fill();
-    ctx.fillRect(x + 2.5, top - 26, 3, 22);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.moveTo(x + 4, top - 34); ctx.lineTo(x - 16, top - 27); ctx.lineTo(x + 4, top - 20); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(x + 3, top - 35, 3, 32);
   }
 
-  /* ---------------- Antwortkarten ---------------- */
-  function drawPlatform(r, p, i, y) {
-    const h = cardHeight(r, p);
-    const fill = p.broken ? RED_SOFT : p.solved ? GREEN_SOFT : "#ffffff";
-    const edge = p.broken ? RED : p.solved ? GREEN : "#c6d4ea";
-    const bar = p.broken ? RED : p.solved ? GREEN : BLUE;
-
-    ctx.save();
-    if (p.broken) { ctx.translate(p.x + p.width / 2, y + h / 2); ctx.rotate(.05); ctx.translate(-(p.x + p.width / 2), -(y + h / 2)); }
-
-    ctx.fillStyle = "rgba(23,43,89,.13)";
-    roundPath(p.x + 1, y + 7, p.width, h, 15); ctx.fill();
-    ctx.fillStyle = fill; roundPath(p.x, y, p.width, h, 15); ctx.fill();
+  /* ---------------- Antworttafeln ---------------- */
+  function tafel(r, p, i, x, y, h) {
+    const [hell, dunkel, kante, flaeche, schrift] = p.broken ? TAFEL_FALSCH : p.solved ? TAFEL_RICHTIG : TAFELN[i % 4];
+    ctx.fillStyle = "rgba(16,30,66,.20)"; roundPath(x + 3, y + KANTE + 5, p.width - 6, h, 17); ctx.fill();
+    ctx.fillStyle = kante; roundPath(x, y, p.width, h + KANTE, 17); ctx.fill();
+    ctx.fillStyle = vGradient(y, y + h, [[0, "#ffffff"], [1, flaeche]]); roundPath(x, y, p.width, h, 16); ctx.fill();
 
     // Landefläche mit Ziffer – dieselbe Ziffer wie auf der Tastatur
-    ctx.save(); roundPath(p.x, y, p.width, h, 15); ctx.clip();
-    ctx.fillStyle = bar; ctx.fillRect(p.x, y, p.width, SURFACE);
-    ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(p.x, y, p.width, 3);
+    ctx.save(); roundPath(x, y, p.width, h, 16); ctx.clip();
+    ctx.fillStyle = vGradient(y, y + SURFACE, [[0, hell], [1, dunkel]]); ctx.fillRect(x, y, p.width, SURFACE);
+    ctx.fillStyle = "rgba(255,255,255,.28)"; roundPath(x + 6, y + 3, p.width - 12, 6, 3); ctx.fill();
     ctx.restore();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = dunkel; roundPath(x + 1, y + 1, p.width - 2, h - 2, 15); ctx.stroke();
 
-    ctx.lineWidth = 2.5; ctx.strokeStyle = edge;
-    roundPath(p.x, y, p.width, h, 15); ctx.stroke();
-
-    ctx.fillStyle = "#ffffff"; ctx.font = '800 14px system-ui, sans-serif';
-    ctx.textAlign = "left"; ctx.fillText(String(i + 1), p.x + 12, y + 16);
+    ctx.fillStyle = "#ffffff"; kreis(x + 20, y + 14, 10);
+    ctx.fillStyle = kante; ctx.font = '800 15px system-ui, sans-serif';
+    ctx.textAlign = "center"; ctx.fillText(String(i + 1), x + 20, y + 19.5);
     if (p.solved || p.broken) {
-      ctx.textAlign = "right";
-      ctx.fillText(p.solved ? "RICHTIG" : "FALSCH", p.x + p.width - 12, y + 16);
+      ctx.fillStyle = "#ffffff"; ctx.font = '800 13px system-ui, sans-serif'; ctx.textAlign = "right";
+      ctx.fillText(p.solved ? "✓ RICHTIG" : "FALSCH", x + p.width - 12, y + 19);
     }
-
-    ctx.font = answerFont(r.fontSize); ctx.textAlign = "center";
-    ctx.fillStyle = p.broken ? "#8d2a20" : p.solved ? "#1d6340" : BLUE;
+    ctx.font = answerFont(r.fontSize); ctx.textAlign = "center"; ctx.fillStyle = schrift;
     const baseline = y + SURFACE + CARD_PAD_TOP + Math.round(r.fontSize * 0.82);
     textLines(p.text, p.width - 26).forEach((s, n) =>
-      ctx.fillText(s, p.x + p.width / 2, baseline + n * r.lineHeight));
-    ctx.restore();
+      ctx.fillText(s, x + p.width / 2, baseline + n * r.lineHeight));
+  }
 
-    // Bruchstücke der weggebrochenen Plattform
-    if (p.broken) {
-      ctx.save(); ctx.fillStyle = RED; ctx.globalAlpha = .8;
-      ctx.translate(p.x + p.width / 2, y + h + 14); ctx.rotate(.24);
-      ctx.fillRect(-p.width / 2, 0, p.width * .4, 9);
-      ctx.rotate(-.5); ctx.fillRect(6, 0, p.width * .4, 9);
+  // Falsche Tafel: bricht gezackt in zwei Hälften, die trudelnd fallen.
+  function bruchTafel(r, p, i, y, h) {
+    const t = RUHIG ? .12 : uhr - p.bruch, cx = p.x + p.width / 2, halb = p.width / 2 + 8;
+    for (const seite of [-1, 1]) {
+      ctx.save();
+      ctx.globalAlpha = klemme(1.7 - t * 1.6);
+      ctx.translate(cx + seite * (3 + t * 55), y + h / 2 + 560 * t * t); ctx.rotate(seite * t * 1.25);
+      ctx.beginPath(); ctx.moveTo(seite * halb, -h / 2 - 8);
+      for (let k = 0; k <= 6; k++) ctx.lineTo((k % 2 ? 9 : -9), -h / 2 - 8 + k * (h + 24) / 6);
+      ctx.lineTo(seite * halb, h / 2 + 16); ctx.closePath(); ctx.clip();
+      tafel(r, p, i, -p.width / 2, -h / 2, h);
       ctx.restore();
     }
   }
 
-  // Geschaffte Reihen bleiben als schmaler Routenbalken sichtbar –
-  // in derselben orangen Farbe wie die Höhenleiste, damit er nicht mit
-  // einer Antwortmarkierung der aktuellen Aufgabe verwechselt wird.
-  function drawTrail(r) {
-    const y = r.y - camera;
-    if (y < -60 || y > H + 120) return;
-    ctx.save(); ctx.globalAlpha = .45; ctx.fillStyle = ORANGE;
-    for (const p of r.platforms) {
-      if (!p.richtig) continue;
-      roundPath(p.x + 6, y, p.width - 12, 8, 4); ctx.fill();
-    }
+  function drawPlatform(r, p, i, y) {
+    const h = cardHeight(r, p);
+    if (p.broken) { bruchTafel(r, p, i, y, h); return; }
+    // Neue Tafeln federn kurz nacheinander ins Bild.
+    const t = RUHIG ? 1 : klemme((uhr - r.geboren - i * .05) / .3);
+    if (t >= 1) { tafel(r, p, i, p.x, y, h); return; }
+    const u = t - 1, s = .6 + .4 * (1 + 2.7 * u * u * u + 1.7 * u * u);
+    ctx.save(); ctx.globalAlpha = klemme(t * 2.5);
+    ctx.translate(p.x + p.width / 2, y + h / 2); ctx.scale(s, s);
+    tafel(r, p, i, -p.width / 2, -h / 2, h);
     ctx.restore();
+  }
+
+  // Geschaffte Reihe: Die richtige Tafel leuchtet grün nach und gibt unter
+  // Kronk nach. Danach bleibt ein schmaler Routenbalken stehen.
+  function drawTrail(r) {
+    const y = r.y - sicht;
+    if (y < -60 || y > renderHeight + 60) return;
+    r.platforms.forEach((p, i) => {
+      if (!p.richtig) return;
+      const t = p.solved && !RUHIG ? klemme((uhr - p.geloest) / .6) : 1;
+      ctx.save();
+      if (t < 1) {
+        ctx.globalAlpha = 1 - t * t;
+        tafel(r, p, i, p.x, y + 12 * Math.sin(Math.min(1, t * 2) * Math.PI) , cardHeight(r, p));
+      }
+      ctx.globalAlpha = .7 * t; ctx.fillStyle = ORANGE;
+      roundPath(p.x + 6, y, p.width - 12, 8, 4); ctx.fill();
+      ctx.restore();
+    });
   }
 
   function drawRow(r, old = false) {
     if (old) { drawTrail(r); return; }
-    const y = r.y - camera;
-    if (y < -260 || y > H + 160) return;
+    const y = r.y - sicht;
+    if (y < -260 || y > renderHeight + 160) return;
     measureRow(r);
     r.platforms.forEach((p, i) => drawPlatform(r, p, i, y));
   }
 
-  /* ---------------- Zielhilfe, Schatten, Denkpause ---------------- */
+  /* ---------------- Zielhilfe, Denkpause, Serie ---------------- */
   function targetPlatform() {
     return row && row.platforms.find(p => player.x >= p.x && player.x <= p.x + p.width) || null;
   }
 
   function drawAim() {
     if (mode !== "playing" || !row || !player || failText) return;
-    const rowY = row.y - camera, py = player.y - camera;
+    const rowY = row.y - sicht, py = player.y + versatz - sicht;
     if (py > rowY - 4) return;
     const target = targetPlatform();
     if (!target) return;
-    // Landeschatten auf der Zielfläche – zeigt die Entfernung an
-    const near = Math.max(.18, Math.min(1, 1 - (rowY - py) / 380));
-    ctx.save(); ctx.globalAlpha = .22 + near * .25; ctx.fillStyle = BLUE_DARK;
-    ctx.beginPath(); ctx.ellipse(player.x, rowY + SURFACE / 2, 16 + near * 14, 4 + near * 3, 0, 0, Math.PI * 2); ctx.fill();
+    const h = cardHeight(row, target), puls = RUHIG ? .5 : .5 + .5 * Math.sin(uhr * 7);
+    ctx.save(); ctx.strokeStyle = ORANGE;
+    ctx.globalAlpha = .3; ctx.lineWidth = 9 + puls * 5; roundPath(target.x - 4, rowY - 4, target.width + 8, h + KANTE + 8, 20); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.lineWidth = 4; ctx.stroke();
     ctx.restore();
-
-    ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = ORANGE;
-    roundPath(target.x - 4, rowY - 4, target.width + 8, cardHeight(row, target) + 8, 18); ctx.stroke();
+  }
+  // Landeschatten auf der Zielfläche – zeigt die Entfernung an
+  function drawSchatten() {
+    if (mode !== "playing" || !row || failText || !targetPlatform()) return;
+    const rowY = row.y - sicht, py = player.y + versatz - sicht;
+    if (py > rowY - 4) return;
+    const near = Math.max(.18, Math.min(1, 1 - (rowY - py) / 380));
+    ctx.save(); ctx.globalAlpha = .25 + near * .3; ctx.fillStyle = "#0b1736";
+    ctx.beginPath(); ctx.ellipse(player.x, rowY + SURFACE / 2, 16 + near * 14, 4 + near * 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
-  // Denkpause: nur die verbleibenden Sekunden über Kronk, ohne Ring.
+  // Denkpause: nur die verbleibenden Sekunden unter Kronk, ohne Ring.
   function drawHold() {
     if (!(hold > 0) || !player) return;
-    const cx = player.x, chipY = player.y - camera + 10;
+    const cx = player.x, chipY = player.y + versatz - sicht + 10;
     ctx.save();
+    ctx.fillStyle = "#ffffff"; roundPath(cx - 23, chipY - 2, 46, 34, 17); ctx.fill();
     ctx.fillStyle = BLUE; roundPath(cx - 21, chipY, 42, 30, 15); ctx.fill();
     ctx.fillStyle = "#ffffff"; ctx.font = '800 19px system-ui, sans-serif'; ctx.textAlign = "center";
     ctx.fillText(String(Math.ceil(hold)), cx, chipY + 21);
@@ -927,10 +1022,106 @@
     if (mode !== "playing" || consecutiveCorrect < 2) return;
     const text = `Serie × ${consecutiveCorrect}`;
     ctx.save(); ctx.font = UI_FONT;
-    const w = ctx.measureText(text).width + 28;
-    ctx.fillStyle = ORANGE; roundPath(16, 16, w, 32, 16); ctx.fill();
-    ctx.fillStyle = BLUE; ctx.textAlign = "center"; ctx.fillText(text, 16 + w / 2, 37);
+    const w = ctx.measureText(text).width + 50, s = 1 + Math.max(0, stauch) * .18;
+    ctx.translate(14, 14); ctx.scale(s, s);
+    ctx.fillStyle = "#c26f00"; roundPath(0, 3, w, 34, 17); ctx.fill();
+    ctx.fillStyle = vGradient(0, 34, [[0, "#ffc24d"], [1, ORANGE]]); roundPath(0, 0, w, 34, 17); ctx.fill();
+    ctx.fillStyle = "#ffffff"; stern(19, 17.5, 10);
+    ctx.fillStyle = BLUE_DARK; ctx.textAlign = "left"; ctx.fillText(text, 35, 22.5);
     ctx.restore();
+  }
+
+  /* ---------------- Effekte: Sterne, Staub, Punkte, Glitzerspur ---------------- */
+  function effekt(e) {
+    if (RUHIG && e.art !== "text") return;
+    effekte.push({ vx: 0, vy: 0, g: 0, alter: 0, dauer: .7, r: 5, dreh: 0, ...e });
+    if (effekte.length > 160) effekte.shift();
+  }
+  function landeEffekte(x, y) {
+    stauch = 1;
+    const farben = ["#ff9900", "#ffd54a", "#ffffff", "#45b87a", "#5b8cf0"];
+    for (let i = 0; i < 18; i++) {
+      const w = -Math.PI * (.08 + .84 * Math.random()), v = 140 + Math.random() * 240;
+      effekt({ art: i % 3 ? "stern" : "punkt", x, y, vx: Math.cos(w) * v, vy: Math.sin(w) * v, g: 620,
+        farbe: farben[i % 5], r: 5 + Math.random() * 6, dauer: .6 + Math.random() * .4, dreh: Math.random() * 12 - 6 });
+    }
+    for (let i = 0; i < 8; i++) effekt({ art: "staub", x, y: y + 2, vx: (i - 3.5) * 36, vy: -14, farbe: "#ffffff", r: 9, dauer: .45 });
+    effekt({ art: "text", text: "+100", x: Math.min(W - 70, x + 62), y: y - 128, vy: -110, farbe: "#ffffff", dauer: .9 });
+  }
+  function bruchEffekte(x, y) {
+    for (let i = 0; i < 14; i++) effekt({ art: "splitter", x: x + (Math.random() - .5) * 90, y, vx: (Math.random() - .5) * 300,
+      vy: -60 - Math.random() * 190, g: 900, farbe: i % 2 ? "#ea6457" : "#ffffff", r: 4 + Math.random() * 6, dauer: .9, dreh: Math.random() * 16 - 8 });
+  }
+  function drawEffekte(texte) {
+    for (const e of effekte) {
+      if ((e.art === "text") !== texte) continue;
+      const t = e.alter / e.dauer, y = e.y - sicht;
+      ctx.save(); ctx.globalAlpha = klemme((1 - t) * (e.art === "staub" ? .7 : 1.8)); ctx.fillStyle = e.farbe;
+      if (e.art === "text") {
+        ctx.font = '850 27px system-ui, sans-serif'; ctx.textAlign = "center"; ctx.lineJoin = "round";
+        ctx.lineWidth = 6; ctx.strokeStyle = BLUE_DARK; ctx.strokeText(e.text, e.x, y); ctx.fillText(e.text, e.x, y);
+      } else {
+        ctx.translate(e.x, y); ctx.rotate(e.dreh * e.alter);
+        if (e.art === "stern") stern(0, 0, e.r * (1 - t * .4));
+        else if (e.art === "funkel") stern(0, 0, e.r * (1 - t), 4, .3);
+        else if (e.art === "splitter") ctx.fillRect(-e.r, -e.r / 2, e.r * 2, e.r);
+        else kreis(0, 0, e.art === "staub" ? e.r * (1 + t * 1.3) : e.r * .6);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Führt Kamera, Federung und Effekte weich nach; ändert nie die Spielphysik.
+  function aktualisiereOptik(dt) {
+    if (!player) { sicht = camera; versatz = 0; stauch = 0; neigung = 0; hoehe = 0; letztesX = null; effekte = []; return; }
+    if (mode !== "playing") return;
+    uhr += dt;
+    const ziel = questions.length ? index / questions.length : 0;
+    if (RUHIG || Math.abs(camera - sicht) > GAP * 3) { sicht = camera; versatz = 0; }
+    else { sicht += (camera - sicht) * (1 - Math.exp(-dt * 8)); versatz *= Math.exp(-dt * 8); }
+    hoehe += (ziel - hoehe) * (RUHIG ? 1 : 1 - Math.exp(-dt * 3));
+    stauch = Math.max(0, stauch - dt * 4.5);
+    const tempo = letztesX === null || !dt ? 0 : (player.x - letztesX) / dt / SPEED;
+    letztesX = player.x;
+    neigung += (Math.max(-1, Math.min(1, tempo)) * .2 - neigung) * (1 - Math.exp(-dt * 12));
+
+    for (const e of effekte) { e.alter += dt; e.vy += e.g * dt; e.x += e.vx * dt; e.y += e.vy * dt; }
+    effekte = effekte.filter(e => e.alter < e.dauer);
+    // Besondere Kronks ziehen eine Spur hinter sich her.
+    const spur = (kronkLevel.find(k => k.id === aktiverKronk) || {}).spur;
+    spurZeit += dt;
+    if (spur && spurZeit > .05) {
+      spurZeit = 0;
+      effekt({ art: "funkel", x: player.x + (Math.random() - .5) * 70, y: player.y + versatz - 15 - Math.random() * 60,
+        vy: 30, farbe: spur[Math.floor(Math.random() * spur.length)], r: 6 + Math.random() * 6, dauer: .7 });
+    }
+  }
+
+  function drawKronk() {
+    const hoch = player.vy < 0 && !(celebration > 0) && mode !== "won";
+    const img = celebration > 0 || mode === "won" ? images.jubel : hoch ? images.sprung : images.normal;
+    if (!img) return;
+    // Alle Bilder sind gleich breit; Hut oder Krone machen sie nur höher.
+    const w = 134.5, h = w * img.naturalHeight / img.naturalWidth, y = player.y + versatz - sicht;
+    if (hoehe > .7) {        // heller Schein, damit der schwarze Kronk nachts lesbar bleibt
+      ctx.fillStyle = "#ffffff";
+      for (const r of [62, 48, 34]) { ctx.globalAlpha = .13 * klemme((hoehe - .7) * 5); kreis(player.x, y - 46, r); }
+      ctx.globalAlpha = 1;
+    }
+    let sx = 1, sy = 1, dreh = neigung;
+    if (!RUHIG) {
+      const zug = Math.min(1, Math.abs(player.vy) / JUMP) * .08, druck = Math.sin(stauch * Math.PI) * .2;
+      sx = 1 - zug + druck; sy = 1 + zug - druck;
+      if (failText) dreh = facing * .35;
+      if (hold > 0) sy += Math.sin(uhr * 9) * .02;
+    } else dreh = 0;
+    ctx.save(); ctx.translate(player.x, y); ctx.rotate(dreh);
+    // Das Sprungbild blickt von Haus aus nach links, die anderen nach rechts.
+    ctx.scale((hoch ? -facing : facing) * sx, sy);
+    ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
+    // Fußmarker: zeigt genau die Stelle, die zählt
+    ctx.fillStyle = "#ffffff"; roundPath(player.x - 13, y - 6, 26, 9, 4.5); ctx.fill();
+    ctx.fillStyle = RED; roundPath(player.x - 11, y - 4, 22, 5, 2.5); ctx.fill();
   }
 
   function draw() {
@@ -939,27 +1130,14 @@
     ctx.clearRect(0, 0, W, height);
     drawSky(height);
     if (!player) return;
-
     oldRows.forEach(r => drawRow(r, true));
+    // Sterne und Staub hinter den Tafeln, damit deren Text lesbar bleibt.
+    drawEffekte(false);
     drawAim();
     drawRow(row);
-
-    particles.forEach(p => {
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = Math.max(0, p.life / 0.6);
-      roundPath(p.x, p.y - camera, p.size, p.size, p.size / 3); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-
-    const img = celebration > 0 || mode === "won" ? images.jubel : player.vy < 0 ? images.sprung : images.normal;
-    if (img) {
-      const h = 95, w = h * img.naturalWidth / img.naturalHeight;
-      ctx.save(); ctx.translate(player.x, player.y - camera); ctx.scale(facing, 1);
-      ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
-      // Fußmarker: zeigt genau die Stelle, die zählt
-      ctx.fillStyle = RED;
-      roundPath(player.x - 11, player.y - camera - 4, 22, 5, 2.5); ctx.fill();
-    }
+    drawSchatten();
+    drawKronk();
+    drawEffekte(true);
     drawHold();
     drawStreak();
   }
@@ -967,7 +1145,7 @@
   function frame(time) {
     const dt = Math.min((time - last) / 1000 || 0, .05); last = time;
     if (mode === "playing" && !$("unlock-dialog").open) { accumulator += dt; while (accumulator >= 1 / 120) { step(1 / 120); accumulator -= 1 / 120; } } else accumulator = 0;
-    showNextUnlock(); draw(); requestAnimationFrame(frame);
+    showNextUnlock(); aktualisiereOptik(dt); draw(); requestAnimationFrame(frame);
   }
   
   for (const [id, direction] of [["left", -1], ["right", 1]]) {

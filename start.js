@@ -39,8 +39,6 @@
     feld.select.addEventListener("change", () => setTimeout(abgleichen));
   }
 
-  FELDER.find(f => f.art === "thema").gruppe.after($("collection-info"));
-
   // Noch nicht freigeschaltete Figuren stehen nicht im Auswahlfeld.
   function eintraege(feld) {
     const offen = [...feld.select.options].map(o => ({ wert: o.value, text: o.text }));
@@ -81,6 +79,7 @@
         input.checked = input.value === feld.select.value;
         input.parentElement.classList.toggle("aktiv", input.checked);
       }
+      if (feld.art === "thema") feld.legende.textContent = [feld.titel, $("collection-info").textContent].filter(Boolean).join(" · ");
       if (feld.art === "figur") {
         const punkte = /Gesamt ([\d.]+)/.exec($("score").textContent);
         feld.legende.textContent = feld.titel + (punkte ? ` · ${punkte[1]} Punkte gesammelt` : "");

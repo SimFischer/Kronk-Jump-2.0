@@ -21,6 +21,18 @@ Beide Spielarten nutzen dieselben Sammlungen, dieselbe Steuerung zur Seite, dies
 4. Jede richtige Landung gibt 100 Punkte und den nächsten Sprung. Falsche Plattformen brechen. Nach einem Fehler erscheinen alle richtigen Antworten und die Erklärung, falls vorhanden.
 5. Mit **Noch einmal spielen** dieselbe Sammlung neu beginnen. **Zur Themenauswahl** setzt die Runde zurück und öffnet die Auswahl. Das ist auch über die Pause möglich.
 
+## Kronks freischalten
+
+| Figur | Gesamtpunkte |
+| --- | --- |
+| Standard Kronk | von Anfang an |
+| Silberner Kronk | 1.000 |
+| Goldener Kronk (mit Krone) | 2.500 |
+| Kapitän Kronk (mit Mütze und Halstuch) | 5.000 |
+| Galaxie-Kronk | 10.000 |
+
+Die Liste steht als `kronkLevel` in `spiel.js`. Je Figur liegen drei Bilder in `assets/` (`-normal`, `-sprung`, `-jubel`), alle 651 Pixel breit; Hüte dürfen das Bild nach oben verlängern. `spur` legt die Farben der Glitzerspur fest.
+
 ## Ohne Adressleiste spielen
 
 Oben rechts sitzt ein **Vollbild**-Knopf (Tastatur: **F**), der Adressleiste, Tabs und Lesezeichen ausblendet. Er erscheint nur, wenn der Browser Vollbild wirklich beherrscht – am Laptop, auf Android und in Safari auf dem iPad. **Escape** oder ein zweiter Druck beenden das Vollbild wieder.
@@ -126,7 +138,7 @@ Eine fehlende, ungültige oder falsch registrierte Sammlung erscheint mit Datein
 - `aufgaben.js`: zentrale Liste der Sammlungen.
 - `aufgaben/`: eine JavaScript-Datei je Sammlung. Dynamisches Laden über lokale Script-Tags funktioniert auch ohne Backend.
 - `spiel.js`: Laden, Schema-Prüfung, Steuerung, Physik, Kollisionen und Spielzustände.
-- `assets/`: Kronk-Motive (Normal, Jubel, Sprung) je Charakter, auf Anzeigegröße skaliert – zusammen rund 0,8 MB statt vorher 31,6 MB. Dazu `icon-192.png` und `icon-512.png` für den Home-Bildschirm.
+- `assets/`: Kronk-Motive (Normal, Jubel, Sprung) je Charakter, auf Anzeigegröße skaliert – zusammen rund 1,7 MB. Dazu `icon-192.png` und `icon-512.png` für den Home-Bildschirm.
 - `sw.js`: Service Worker für den Offline-Betrieb.
 - `manifest.json`: Angaben für den Start vom Home-Bildschirm.
 - `tests/spiel.test.cjs`: automatisierte Entwicklungstests mit Node.js, optional ausführbar über `node tests/spiel.test.cjs`. Zum Spielen wird Node.js nicht benötigt.
@@ -145,7 +157,7 @@ Unterhalb des Spielfelds liegt je Antwort ein echter Knopf. Sie sind nicht sicht
 
 GitHub Pages verwendet weiterhin die vorhandene Konfiguration. Alle Spielpfade sind relativ und funktionieren unter der Projektadresse `/Kronk-Jump-2.0/`. Auf dem Computer lässt sich `index.html` auch direkt öffnen; auf dem iPad den veröffentlichten Weblink verwenden, optional über Safari zum Home-Bildschirm hinzufügen. Kein Offline-/Service-Worker-Modus.
 
-Die Physik rechnet mit festen Schritten von 1/120 Sekunde. `GRAVITY = 600`, `JUMP = 700`, `SPEED = 480`. Die aktive Antwortreihe liegt bei `ROW_Y = 410`, also 60 Spieleinheiten tiefer als zuvor. Kronks Absprungposition bleibt bei `START_Y = 515`; Sprungkraft und Sprunghöhe ändern sich nicht. Daraus ergibt sich ein Plattformabstand von `GAP = 105`. Die Flugzeit bis zur nächsten Plattform beträgt ohne Denkpause etwa 2,17 Sekunden. Für die gesamte steuerbare Breite von 544 Einheiten werden rund 1,13 Sekunden benötigt; damit sind alle Plattformen auch von den Rändern erreichbar. Die Kamera wechselt nur mit der Aufgabe. Kronk bleibt auch am höchsten Punkt vollständig sichtbar.
+Die Physik rechnet mit festen Schritten von 1/120 Sekunde. `GRAVITY = 600`, `JUMP = 700`, `SPEED = 480`. Die aktive Antwortreihe liegt bei `ROW_Y = 410`, also 60 Spieleinheiten tiefer als zuvor. Kronks Absprungposition bleibt bei `START_Y = 515`; Sprungkraft und Sprunghöhe ändern sich nicht. Daraus ergibt sich ein Plattformabstand von `GAP = 105`. Die Flugzeit bis zur nächsten Plattform beträgt ohne Denkpause etwa 2,17 Sekunden. Für die gesamte steuerbare Breite von 544 Einheiten werden rund 1,13 Sekunden benötigt; damit sind alle Plattformen auch von den Rändern erreichbar. Die Kamera wechselt nur mit der Aufgabe; gezeichnet wird sie weich nachgeführt (`sicht`), ohne die Physik zu verändern. Bei eingeschalteter Systemeinstellung „Bewegung reduzieren“ entfallen Federung, Sterne und Glitzerspur. Kronk bleibt auch am höchsten Punkt vollständig sichtbar.
 
 ## Prüfungen und Grenzen
 
