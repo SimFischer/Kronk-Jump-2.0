@@ -76,6 +76,7 @@
     { id: 'kronk_silber', name: 'Silberner Kronk', pointsNeeded: 1000 },
     { id: 'kronk_gold', name: 'Goldener Kronk', pointsNeeded: 2500 }
   ];
+  window.KRONK_FIGUREN = kronkLevel; // start.js zeigt auch gesperrte Figuren
   let gesamtPunkte = 0;
   let freigeschalteteKronks = ['kronk'];
   let aktiverKronk = 'kronk';
@@ -1025,9 +1026,10 @@
   }
 
   window.addEventListener("keydown", e => {
-    if ($("unlock-dialog").open || $("feedback-dialog").open || e.target.tagName === "SELECT") return;
+    if ($("unlock-dialog").open || $("feedback-dialog").open || ["SELECT", "INPUT"].includes(e.target.tagName)) return;
     if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); if (mode === "playing") keys.add(e.key); }
-    if (["ArrowDown", " ", "Spacebar"].includes(e.key)) { e.preventDefault(); if (!e.repeat) starteSinkflug(); }
+    // Außerhalb der Runde muss die Leertaste Knöpfe wie „Los geht’s!“ auslösen.
+    if (mode === "playing" && ["ArrowDown", " ", "Spacebar"].includes(e.key)) { e.preventDefault(); if (!e.repeat) starteSinkflug(); }
     if (e.key.toLowerCase() === "p" && !e.repeat) pause();
     if (e.key.toLowerCase() === "f" && !e.repeat) toggleVollbild();
     

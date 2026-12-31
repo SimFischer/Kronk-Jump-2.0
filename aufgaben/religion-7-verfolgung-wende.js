@@ -45,9 +45,9 @@ window.KRONK_SAMMLUNGEN["religion-7-verfolgung-wende"] = {
 
     { frage: "Von wem gingen die frühen Christenverfolgungen vor allem aus?", antworten: [
       { text: "Von der Bevölkerung", richtig: true },
-      { text: "Vom Kaiser persönlich", richtig: false, warum: "Anfangs verfolgte der Staat nicht gezielt, er reagierte nur auf Anzeigen." },
+      { text: "Vom Kaiser persönlich", richtig: false, warum: "Eine Ausnahme war Nero in Rom im Jahr 64. Sonst reagierte der Staat anfangs vor allem auf Anzeigen." },
       { text: "Von fremden Völkern", richtig: false }
-    ], erklaerung: "Am Anfang waren es Nachbarn und Bekannte, die Christen anzeigten." },
+    ], erklaerung: "Am Anfang waren es meist Nachbarn und Bekannte, die Christen anzeigten. Kaiser Nero ließ Christen nach dem Brand Roms im Jahr 64 verfolgen, aber nur in der Stadt Rom." },
 
     { frage: "Wie ging der römische Staat in den ersten beiden Jahrhunderten mit Christen um?", antworten: [
       { text: "Er wurde erst nach Anzeigen tätig", richtig: true },

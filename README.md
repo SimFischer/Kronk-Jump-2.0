@@ -46,15 +46,17 @@ Sehr lange Fragen vergrößern den benötigten Platz; auf kleinen Displays kann 
 
 | Fach | Klasse | Thema | Datei |
 | --- | --- | --- | --- |
-| Deutsch | 5 | Wortarten – 6 ursprüngliche Aufgaben | `aufgaben/deutsch-5-wortarten.js` |
-| Deutsch | 6 | Zeitformen (Beispiel) | `aufgaben/deutsch-6-zeitformen.js` |
-| Deutsch | 6 | Satzglieder (Beispiel) | `aufgaben/deutsch-6-satzglieder.js` |
+| Deutsch | 5 | Grammatik – 11 Fragen | `aufgaben/deutsch-5-grammatik-grundwissen.js` |
+| Deutsch | 5 | Grammatik Schnellcheck | `aufgaben/deutsch-5-grammatik-schnellcheck.js` |
+| Deutsch | 6 | Zeitformen – 20 Fragen | `aufgaben/deutsch-6-zeitformen.js` |
+| Deutsch | 6 | Satzglieder – 20 Fragen | `aufgaben/deutsch-6-satzglieder.js` |
 | Deutsch | E | Aufklärung – 20 Fragen | `aufgaben/deutsch-e-aufklaerung.js` |
-| Religion | 6 | Christliche Feste (Beispiel) | `aufgaben/religion-6-feste.js` |
+| Mathematik | 5 | Das kleine 1x1 | `aufgaben/mathe-5-kleines-1x1.js` |
+| Religion | 6 | Christliche Feste – 20 Fragen | `aufgaben/religion-6-feste.js` |
 | Religion | 7 | Die Urgemeinde – 27 Fragen | `aufgaben/religion-7-urgemeinde.js` |
 | Religion | 7 | Christenverfolgung und konstantinische Wende – 30 Fragen | `aufgaben/religion-7-verfolgung-wende.js` |
 
-Die als Beispiele gekennzeichneten Sammlungen sind kurze Demonstrationen, keine vollständigen Unterrichtsreihen.
+Mit `beispiel: true` in `aufgaben.js` lässt sich eine kurze Sammlung als Beispiel kennzeichnen.
 
 ## Ein neues Thema hinzufügen: eine Datei kopieren, eine Zeile ergänzen
 
@@ -119,6 +121,7 @@ Eine fehlende, ungültige oder falsch registrierte Sammlung erscheint mit Datein
 ## Dateien und Technik
 
 - `index.html`: Oberfläche und Auswahlfelder.
+- `start.js`: zeigt die Auswahlfelder auf dem Startbildschirm als Kacheln. Neue Fächer, Klassen und Themen erscheinen dort von selbst.
 - `style.css`: Layout, Fragebox, große Touchflächen und responsive Darstellung.
 - `aufgaben.js`: zentrale Liste der Sammlungen.
 - `aufgaben/`: eine JavaScript-Datei je Sammlung. Dynamisches Laden über lokale Script-Tags funktioniert auch ohne Backend.

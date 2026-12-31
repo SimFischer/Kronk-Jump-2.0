@@ -73,12 +73,12 @@ module.exports = (async () => {
   get('grade').value='6'; t.updateTopics();
   assert.equal(get('topic').options.length,2);
   get('topic').value='deutsch-6-satzglieder'; t.updateSelected(); t.start();
-  assert.equal(t.state.questions.length,2);
-  assert.match(get('question').textContent,/Subjekt|Prädikat/);
+  assert.equal(t.state.questions.length,20);
+  assert.ok(context.KRONK_SAMMLUNGEN['deutsch-6-satzglieder'].fragen.some(f=>f.frage===get('question').textContent));
   t.chooseTopic(); get('subject').value='Religion'; t.updateGrades();
   assert.deepEqual(get('grade').options.map(o=>o.value),['6','7']);
   assert.equal(get('topic').value,'religion-6-feste');
-  t.start(); assert.equal(t.state.questions.length,3);
+  t.start(); assert.equal(t.state.questions.length,20);
   t.chooseTopic();
   const q = {frage:'Testfrage',antworten:[{text:'Ja',richtig:true},{text:'Nein',richtig:false}]};
   // Mehr Flugzeit ohne längere Denkpause; Kronk bleibt auch nach dem Kamerawechsel im Bild.
