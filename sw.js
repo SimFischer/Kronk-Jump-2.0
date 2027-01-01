@@ -4,7 +4,7 @@
  * Ohne Netz kommt alles aus dem Speicher. */
 "use strict";
 
-const VERSION = "kronk-20261231b";
+const VERSION = "kronk-20261231c";
 const SHELL = [
   "./", "./index.html", "./style.css", "./spiel.js", "./start.js", "./aufgaben.js",
   "./manifest.json",

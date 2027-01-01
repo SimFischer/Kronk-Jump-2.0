@@ -12,14 +12,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Kronk">
-  <link rel="stylesheet" href="style.css?v=optik-20261231c">
-    <script defer src="aufgaben.js?v=optik-20261231c"></script>
-  <script defer src="spiel.js?v=optik-20261231c"></script>
-  <script defer src="start.js?v=optik-20261231c"></script>
+  <link rel="stylesheet" href="style.css?v=modi-20261231">
+    <script defer src="aufgaben.js?v=modi-20261231"></script>
+  <script defer src="spiel.js?v=modi-20261231"></script>
+  <script defer src="start.js?v=modi-20261231"></script>
 </head>
 <body>
 <main class="game">
-  <header><div class="brand"><h1>KRONK <span>springt!</span></h1></div><div class="header-actions"><button id="fullscreen" class="ghost" type="button" aria-pressed="false" hidden>Vollbild</button><button id="pause" disabled>Pause</button></div></header>
+  <header><div class="brand"><h1>KRONK <span id="spielname">springt!</span></h1></div><div class="header-actions"><button id="fullscreen" class="ghost" type="button" aria-pressed="false" hidden>Vollbild</button><button id="pause" disabled>Pause</button></div></header>
   <div class="meta"><span id="set-title">Wähle deine Aufgabensammlung</span><span id="score">0 Punkte</span></div>
   <div class="stage">
     <div class="playfield"><canvas id="canvas" width="600" height="540" tabindex="0" aria-label="Spielfeld. Steuere Kronk mit den Pfeiltasten, den Tasten 1 bis 4, den beiden Richtungstasten oder indem du die linke bzw. rechte Hälfte des Spielfelds gedrückt hältst. Ziel ist die richtige Antwortplattform."></canvas></div>
@@ -33,14 +33,14 @@
         <p id="panel-text">Kronk springt von allein. Halte die linke oder rechte Hälfte des Spielfelds gedrückt – am Computer gehen auch ← → oder die Ziffer der Antwortkarte. Der rote Fußmarker muss auf der richtigen Karte landen; falsche Karten brechen weg.</p>
         <div class="hero">
           <img id="hero-kronk" src="assets/kronk-jubel.png" alt="Kronk, das Schulmaskottchen, jubelt">
-          <h2>Hoch hinaus mit Kronk!</h2>
+          <h2 id="hero-titel">Hoch hinaus mit Kronk!</h2>
           <ol id="start-steps"></ol>
         </div>
         <div class="einstellungen">
         <div id="selection">
           <label>Spielart <select id="gamemode">
-            <option value="sprung" selected>Springen</option>
-            <option value="landung">Landeanflug (auf Zeit)</option>
+            <option value="sprung" selected>Kronk springt</option>
+            <option value="landung">Kronk landet (auf Zeit)</option>
           </select></label>
           <label class="half">Fach <select id="subject" disabled></select></label>
           <label class="half">Klassenstufe <select id="grade" disabled></select></label>
@@ -49,7 +49,6 @@
           <p id="collection-info"></p><p id="load-errors" role="alert" hidden></p>
         </div>
         <label id="time-label">Denkpause pro Sprung <select id="thinking"><option value="0">0 Sekunden – ohne Denkpause</option><option value="1">1 Sekunde</option><option value="2" selected>2 Sekunden</option><option value="4">4 Sekunden</option><option value="6">6 Sekunden</option><option value="8">8 Sekunden</option><option value="10">10 Sekunden</option></select></label>
-        <label id="quickland-label" class="switch" hidden><input type="checkbox" id="quickland" checked> Sofort landen erlauben (▼ oder ↓)</label>
         </div>
         <div class="startleiste">
         <button id="start" class="primary" disabled>Sammlungen werden geladen …</button>
@@ -58,8 +57,8 @@
       </div>
     </div>
   </div>
-  <nav class="controls" aria-label="Spielsteuerung"><button id="left" data-hint="← oder linke Spielfeldhälfte" aria-label="Kronk nach links bewegen">◀ <span>Links halten</span></button><button id="drop" class="drop" data-hint="↓ oder Leertaste" aria-label="Kronk sofort sinken lassen" hidden><span>Jetzt landen</span> ▼</button><button id="right" data-hint="→ oder rechte Spielfeldhälfte" aria-label="Kronk nach rechts bewegen"><span>Rechts halten</span> ▶</button></nav>
-  <footer>Antwortkarte antippen: automatisch ansteuern · Tippen und halten: linke oder rechte Hälfte des Spielfelds · Tastatur: ← → oder die Ziffern 1–4 der Antwortkarten · P: Pause · Landeanflug: ↓ zum sofortigen Sinken</footer>
+  <nav class="controls" aria-label="Spielsteuerung"><button id="left" data-hint="← oder linke Spielfeldhälfte" aria-label="Kronk nach links bewegen">◀ <span>Links halten</span></button><button id="drop" class="drop" data-hint="↓ oder Leertaste" aria-label="Landen" hidden><span>Landen</span> ▼</button><button id="right" data-hint="→ oder rechte Spielfeldhälfte" aria-label="Kronk nach rechts bewegen"><span>Rechts halten</span> ▶</button></nav>
+  <footer id="hinweise"></footer>
 </main>
 <dialog id="feedback-dialog" class="feedback-card" aria-labelledby="feedback-title" aria-describedby="feedback-intro">
   <div class="feedback-heading">
@@ -97,6 +96,17 @@
     <button id="feedback-restart" class="secondary">Neue Runde starten</button>
     <button id="feedback-topics" class="feedback-link">Zur Themenauswahl</button>
   </div>
+</dialog>
+<dialog id="einweisung" class="einweisung" aria-labelledby="einweisung-titel">
+  <div class="demo" aria-hidden="true">
+    <i class="tafel-mini"></i><i class="tafel-mini richtig">✓</i><i class="tafel-mini"></i>
+    <div class="demo-flug"><svg viewBox="0 0 120 60"><path d="M4 40C4-8 116-8 116 40Q98 30 79 40Q60 30 41 40Q22 30 4 40Z" fill="#ff9900" stroke="#172b59" stroke-width="3"/><path d="M41 40Q40 8 60 4Q80 8 79 40Q60 30 41 40Z" fill="#fff"/><path d="M4 40L54 60M41 40L57 60M79 40L63 60M116 40L66 60" stroke="#fff" stroke-width="2" fill="none"/></svg><img id="einweisung-kronk" src="assets/kronk-normal.png" alt=""></div>
+    <b class="demo-taste">Landen ▼</b><b class="demo-pfeile">◀ ▶</b>
+  </div>
+  <h2 id="einweisung-titel"></h2>
+  <p id="einweisung-ziel"></p>
+  <ol id="einweisung-schritte"></ol>
+  <button id="einweisung-los" class="primary" type="button" autofocus>Verstanden, los!</button>
 </dialog>
 <dialog id="unlock-dialog" class="unlock-card" aria-labelledby="unlock-title" aria-describedby="unlock-description">
   <p class="unlock-badge">★ NEU FREIGESCHALTET ★</p>

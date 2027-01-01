@@ -14,10 +14,10 @@
     { id: "topic", titel: "Thema", art: "thema" },
     { id: "kronk-select", titel: "Dein Kronk", art: "figur" }
   ];
-  const MODUS = { sprung: ["Springen", "Kronk springt von Karte zu Karte."], landung: ["Landeanflug", "Kronk schwebt. Die Zeit läuft mit."] };
+  const MODUS = { sprung: ["Kronk springt", "Hüpfe hinauf bis zu den Sternen."], landung: ["Kronk landet", "Ziel wählen, landen – gegen die Uhr."] };
   const SCHRITTE = {
-    sprung: ["Lies die Frage unter dem Spielfeld.", "Tippe auf die richtige Antwortkarte.", "Kronk springt hin. Falsche Karten brechen weg!"],
-    landung: ["Lies die Frage unter dem Spielfeld.", "Tippe auf die richtige Antwortkarte.", "Kronk landet dort. Wie schnell schaffst du alle?"]
+    sprung: ["Kronk springt von allein. Lies die Frage.", "Lenke ihn über die richtige Tafel.", "Jede richtige Antwort bringt ihn höher!"],
+    landung: ["Kronk schwebt am Fallschirm. Lies die Frage.", "Tippe auf die richtige Tafel.", "Drücke auf „Landen“. Die Uhr läuft!"]
   };
   const el = (name, klasse, text) => {
     const e = document.createElement(name);
@@ -88,6 +88,7 @@
     const modus = $("gamemode").value;
     if ($("start-steps").dataset.modus !== modus) {
       $("start-steps").dataset.modus = modus;
+      $("hero-titel").textContent = modus === "landung" ? "Sicher landen mit Kronk!" : "Hoch hinaus mit Kronk!";
       $("start-steps").replaceChildren(...SCHRITTE[modus].map(s => el("li", "", s)));
     }
     const bild = `assets/${$("kronk-select").value || "kronk"}-jubel.png`;

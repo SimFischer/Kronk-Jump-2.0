@@ -278,9 +278,9 @@ module.exports = (async () => {
   // ---- Landeanflug -------------------------------------------------------
   {
     const b = await boot();
-    const landung = (schnell = true) => {
+    const landung = () => {
       b.get('gamemode').value = 'landung';
-      b.get('quickland').checked = schnell;
+
       b.t.fixture([q,q]); b.t.start();
     };
     landung();
@@ -309,7 +309,7 @@ module.exports = (async () => {
   {
     // Sofort landen: ↓ lässt Kronk vor Ablauf der Zeit sinken.
     const b = await boot();
-    b.get('gamemode').value = 'landung'; b.get('quickland').checked = true;
+    b.get('gamemode').value = 'landung';
     const allCorrect2 = {frage:'Landen',antworten:[{text:'A',richtig:true},{text:'B',richtig:true}]};
     b.t.fixture([allCorrect2,allCorrect2]); b.t.start();
     const ziel = b.t.state.row.platforms[0];
@@ -325,19 +325,30 @@ module.exports = (async () => {
     assert.ok(b.t.state.laufzeit > 0);
   }
   {
-    // Ist „Sofort landen“ aus, ändert die Taste nichts.
+    // Antippen wählt nur das Ziel; erst Landen löst den Sinkflug aus, und zwar über der Tafel.
     const b = await boot();
-    b.get('gamemode').value = 'landung'; b.get('quickland').checked = false;
-    b.t.fixture([q,q]); b.t.start();
-    b.events.keydown({key:'ArrowDown',target:{tagName:'CANVAS'},preventDefault(){},repeat:false});
-    assert.equal(b.t.state.sinkt, false);
-    assert.equal(b.t.state.hold, b.t.constants.SINK_TIME);
-    assert.equal(b.get('drop').hidden, true, 'ohne die Einstellung kein Knopf');
+    b.get('gamemode').value = 'landung';
+    const beide = {frage:'Ziel',antworten:[{text:'A',richtig:true},{text:'B',richtig:true},{text:'C',richtig:true}]};
+    b.t.fixture([beide,beide]); b.t.start();
+    assert.equal(b.get('drop').hidden, false, 'Landeknopf gehört immer zum Landeanflug');
+    const taste = key => b.events.keydown({key,target:{tagName:'CANVAS'},preventDefault(){},repeat:false});
+    const mitte = b.t.state.row.platforms[2].x + b.t.state.row.platforms[2].width/2, reihe = b.t.state.row.y;
+    taste('3');
+    b.t.step(1/120); assert.ok(b.t.state.player.x > 300 && b.t.state.player.x < mitte, 'Kronk gleitet zum Ziel');
+    taste('ArrowDown'); assert.equal(b.t.state.sinkt, false, 'unterwegs wird noch nicht gelandet');
+    for (let i=0;i<120 && !b.t.state.sinkt;i++) b.t.step(1/120);
+    assert.equal(b.t.state.sinkt, true); assert.ok(Math.abs(b.t.state.player.x - mitte) < 1e-6);
+    for (let i=0;i<200 && b.t.state.index===0;i++) b.t.step(1/120);
+    assert.equal(b.t.state.index, 1);
+    assert.ok(b.t.state.row.y > reihe, 'im Landeanflug geht es nach unten');
+    // Ohne Landen bleibt er über dem Ziel, bis die Zeit abläuft.
+    taste('1'); for (let i=0;i<120;i++) b.t.step(1/120);
+    assert.equal(b.t.state.sinkt, false); assert.equal(b.t.state.index, 1);
   }
   {
     // Sieg zeigt Gesamtzeit und merkt sich die Bestzeit je Sammlung.
     const b = await boot();
-    b.get('gamemode').value = 'landung'; b.get('quickland').checked = true;
+    b.get('gamemode').value = 'landung';
     const eins = {frage:'Nur eine',antworten:[{text:'A',richtig:true},{text:'B',richtig:true}]};
     b.t.fixture([eins]); b.t.start();
     const ziel1 = b.t.state.row.platforms[0];
@@ -363,7 +374,7 @@ module.exports = (async () => {
   {
     // Falsche Karte beendet die Runde wie im Sprungmodus.
     const b = await boot();
-    b.get('gamemode').value = 'landung'; b.get('quickland').checked = true;
+    b.get('gamemode').value = 'landung';
     b.t.fixture([q,q]); b.t.start();
     const falsch = b.t.state.row.platforms.find(p=>!p.richtig);
     b.t.position(falsch.x+falsch.width/2, b.t.state.player.y, 0);
@@ -374,11 +385,9 @@ module.exports = (async () => {
   }
   // Die Spielart bleibt für die nächste Sitzung gespeichert.
   {
-    const b = await boot({storage:{kronk_spielart:'landung', kronk_schnelllanden:'0'}});
+    const b = await boot({storage:{kronk_spielart:'landung'}});
     assert.equal(b.get('gamemode').value, 'landung');
-    assert.equal(b.get('quickland').checked, false);
     assert.equal(b.get('time-label').hidden, true, 'Denkpause gehört nicht zum Landeanflug');
-    assert.equal(b.get('quickland-label').hidden, false);
   }
   // Schema, fehlende Datei, Syntaxfehler und abweichende Kennung.
   for(const data of [null,{fragen:[]},{fragen:[null]},{fragen:[{...q,antworten:[null,null]}]},{fragen:[{...q,antworten:[{text:'Nein',richtig:false},{text:'Auch nein',richtig:false}]}]}]) assert.throws(()=>t.validate(data));

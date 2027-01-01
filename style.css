@@ -552,3 +552,41 @@ footer{ text-align:center; color:var(--ink-soft); font-size:12px; padding-bottom
   .card.setup #time-label{ margin-top:8px; }
 }
 .card .figur .kachel img{ width:100%; max-width:84px; height:52px; }
+
+/* ================================================================
+   Zwei Spielarten, zwei Bedienungen: Springen hat zwei große
+   Richtungstasten, der Landeanflug einen großen Landeknopf.
+   ================================================================ */
+.game.landung .controls button{ flex:0 0 22%; background:linear-gradient(#fff,#d6e2f7); box-shadow:0 5px 0 #9db2d8; }
+.game.landung .controls #left span,.game.landung .controls #right span{ display:none; }
+.game.landung .controls button.drop{ flex:1; background:linear-gradient(#ffb84a,var(--school-orange)); box-shadow:0 5px 0 var(--orange-700),0 9px 16px rgba(23,43,89,.16); }
+.game.landung .controls button.drop span{ display:inline; font-size:22px; font-weight:800; }
+.game.landung .controls button:active{ box-shadow:0 1px 0 #9db2d8; }
+
+/* Einweisung mit kleiner Vorführung */
+.einweisung{ width:min(480px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:0 0 20px; border:0; border-radius:var(--radius-xl); background:#fff; color:var(--ink); text-align:center; box-shadow:var(--shadow-pop); }
+.einweisung::backdrop{ background:rgba(23,43,89,.62); }
+.einweisung h2{ font-size:28px; margin:16px 20px 2px; }
+.einweisung p{ margin:0 20px 14px; font-size:17px; color:var(--orange-ink); font-weight:700; }
+.einweisung ol{ list-style:none; counter-reset:schritt; margin:0 24px 18px; padding:0; display:grid; gap:9px; text-align:left; }
+.einweisung li{ counter-increment:schritt; display:grid; grid-template-columns:30px 1fr; gap:10px; align-items:center; font-size:16px; line-height:1.35; }
+.einweisung li::before{ content:counter(schritt); display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--school-orange); color:var(--blue-900); font-weight:800; }
+.einweisung .primary{ width:calc(100% - 48px); min-height:52px; font-size:18px; }
+.demo{ position:relative; height:200px; overflow:hidden; background:linear-gradient(#68adf0,#dff0fd); }
+.einweisung.landung .demo{ background:linear-gradient(#2f3990,#a56bc0 70%,#ffbe96); }
+.tafel-mini{ position:absolute; bottom:16px; left:8%; width:24%; height:34px; border-radius:9px; background:#fff; border-top:11px solid #3b6bd0; box-shadow:0 4px 0 #1f3d82; }
+.tafel-mini.richtig{ left:38%; border-color:#38a169; box-shadow:0 4px 0 #185b36; color:#185b36; font:800 16px/22px system-ui,sans-serif; }
+.tafel-mini.richtig + .tafel-mini{ left:68%; border-color:#8055c9; box-shadow:0 4px 0 #4f2c8a; }
+.demo-flug{ position:absolute; bottom:50px; left:20%; width:92px; margin-left:-46px; animation:demo-sprung 3.4s infinite; }
+.demo-flug img{ display:block; width:92px; }
+.demo-flug svg{ display:none; width:104px; margin:0 -6px -14px; }
+.einweisung.landung .demo-flug{ animation-name:demo-landung; }
+.einweisung.landung .demo-flug svg{ display:block; }
+.demo-taste,.demo-pfeile{ position:absolute; right:12px; top:12px; padding:7px 12px; border-radius:12px; background:var(--school-orange); color:var(--blue-900); font-size:15px; }
+.demo-taste{ display:none; animation:demo-taste 3.4s infinite; }
+.einweisung.landung .demo-taste{ display:block; } .einweisung.landung .demo-pfeile{ display:none; }
+@keyframes demo-sprung{ 0%{ left:20%; transform:none; animation-timing-function:ease-out; } 35%{ left:32%; transform:translateY(-70px); animation-timing-function:ease-in; } 70%,82%{ left:50%; transform:none; } 100%{ left:50%; transform:translateY(-190px); } }
+@keyframes demo-landung{ 0%,8%{ left:20%; transform:translateY(-36px); } 38%,58%{ left:50%; transform:translateY(-36px); animation-timing-function:ease-in; } 70%,100%{ left:50%; transform:none; } }
+@keyframes demo-taste{ 0%,50%,66%,100%{ transform:none; background:var(--school-orange); } 57%{ transform:scale(.88); background:#ffd18a; } }
+@media(max-height:620px){ .demo{ height:150px; } }
+@media(prefers-reduced-motion:reduce){ .demo-flug,.demo-taste{ animation:none; } .demo-flug{ left:50%; } }

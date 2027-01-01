@@ -6,7 +6,8 @@
   const W = 600, H = 540, GRAVITY = 600, JUMP = 700, SPEED = 480;
   // Landeanflug: Kronk schwebt HOVER Pixel über der Reihe, sinkt nach
   // SINK_TIME Sekunden (oder auf Knopfdruck) mit SINK_SPEED nach unten.
-  const SINK_TIME = 10, SINK_SPEED = 850, HOVER = 210;
+  const SINK_TIME = 10, SINK_SPEED = 850, HOVER = 185, ABSTIEG = 300;
+  const ZIELFLUG = 1100; // Tempo, mit dem Kronk eine angetippte Tafel ansteuert
   const ROW_Y = 410, START_Y = 515, GAP = START_Y - ROW_Y;
   let canvasDpr = 0, renderHeight = H;
   
@@ -54,7 +55,9 @@
   let mode = "loading", questions = [], index = 0, score = 0, camera = 0;
   let row, oldRows = [], player, last = 0, accumulator = 0, hold = 0, apexUsed = false, thinking = 2;
   let failText = "", facing = 1, celebration = 0;
-  let spielart = "sprung", sinkt = false, schnellLanden = true;
+  let spielart = "sprung", sinkt = false;
+  let gewaehlt = null;               // zuletzt angetippte Tafel im Landeanflug
+  let ziel = null, landenBeiAnkunft = false; // angetippte Tafel, die Kronk gerade ansteuert
   let laufzeit = 0, letzteZeit = -1, bestzeiten = {};
   const keys = new Set(), pointers = new Map();
   
@@ -116,7 +119,6 @@
     aktiverKronk = freigeschalteteKronks.includes(aktiv) ? aktiv : 'kronk';
 
     spielart = leseSpeicher('kronk_spielart') === 'landung' ? 'landung' : 'sprung';
-    schnellLanden = leseSpeicher('kronk_schnelllanden') !== '0';
 
     bestzeiten = {};
     const zeiten = leseJson('kronk_bestzeit');
@@ -162,7 +164,6 @@
       localStorage.setItem('kronk_aktiv', aktiverKronk);
       localStorage.setItem('kronk_fehler', JSON.stringify(fehlerSpeicher));
       localStorage.setItem('kronk_spielart', spielart);
-      localStorage.setItem('kronk_schnelllanden', schnellLanden ? '1' : '0');
       localStorage.setItem('kronk_bestzeit', JSON.stringify(bestzeiten));
     } catch (_) { /* privates Fenster oder Speicher voll */ }
   }
@@ -234,15 +235,23 @@
   // Zeigt die Bedienelemente, die zur gewählten Spielart gehören.
   function uebernehmeSpielart() {
     if ($("gamemode")) $("gamemode").value = spielart;
-    if ($("quickland")) $("quickland").checked = schnellLanden;
-    if ($("drop")) $("drop").hidden = !(spielart === "landung" && schnellLanden);
+    if ($("drop")) $("drop").hidden = spielart !== "landung";
+    const spiel = document.querySelector(".game");
+    spiel.classList.remove("landung"); if (spielart === "landung") spiel.classList.add("landung");
+    $("hinweise").textContent = HINWEISE[spielart];
+    $("spielname").textContent = spielart === "landung" ? "landet!" : "springt!";
     if ($("feedback-settings")) $("feedback-settings").hidden = spielart === "landung";
   }
 
   const ERKLAERUNG = {
-    sprung: "Tippe direkt auf eine Antwortkarte: Kronk steuert sie automatisch an. Kronk springt von allein. Halte die linke oder rechte Hälfte des Spielfelds gedrückt – am Computer gehen auch ← → oder die Ziffer der Antwortkarte. Der rote Fußmarker muss auf der richtigen Karte landen; falsche Karten brechen weg.",
-    landung: "Tippe direkt auf eine Antwortkarte: Kronk wählt sie und landet dort (bei aktivierter Sofortlandung). Kronk schwebt über den Karten und wandert zur Seite, solange du hältst – am Computer mit ← → oder der Ziffer der Antwortkarte. Nach 10 Sekunden sinkt er von allein; mit ▼ geht es sofort runter. Die Zeit läuft mit und steht am Ende der Runde."
+    sprung: "Kronk springt von allein. Lenke ihn nach links oder rechts, bis er auf der richtigen Tafel landet: Tafel antippen, eine Spielfeldhälfte gedrückt halten oder ← → drücken. Falsche Tafeln brechen weg.",
+    landung: "Kronk schwebt am Fallschirm. Wähle dein Ziel und drücke dann auf „Landen“ (oder ↓). Die Uhr läuft mit. Nach 10 Sekunden sinkt er von allein."
   };
+  const HINWEISE = {
+    sprung: "Tafel antippen oder links/rechts halten · Tastatur: ← → oder Ziffern 1–4 · P: Pause",
+    landung: "Tafel antippen, dann „Landen“ (oder noch einmal antippen) · Tastatur: ← → oder 1–4, dann ↓ · P: Pause"
+  };
+  const AUFTRAG = { sprung: "Lenke Kronk auf die richtige Tafel!", landung: "Ziel wählen, dann „Landen“ drücken!" };
 
   function gradeTitle(grade) { return String(grade) === "E" ? "E-Jahrgang" : `Klasse ${grade}`; }
   function collectionTitle(c) { return `${c.fach} · ${gradeTitle(c.klasse)} · ${c.thema}${c.beispiel ? " (Beispiel)" : ""}`; }
@@ -273,7 +282,7 @@
     renderHeight = H;
     questions = []; index = 0; score = 0; camera = 0; oldRows = []; row = null; player = null;
     hold = 0; apexUsed = false; failText = ""; celebration = 0; accumulator = 0; last = 0; facing = 1;
-    sinkt = false; laufzeit = 0; letzteZeit = -1;
+    sinkt = false; ziel = null; gewaehlt = null; landenBeiAnkunft = false; laufzeit = 0; letzteZeit = -1;
     renderAnswerControls();
     clearInput(); zeigePunkte();
     $("pause").disabled = true; $("pause").textContent = "Pause";
@@ -381,7 +390,6 @@
     $("start").textContent = button;
     // Denkpause gehört zum Springen, „Sofort landen“ zum Landeanflug.
     $("time-label").hidden = !settings || spielart === "landung";
-    if ($("quickland-label")) $("quickland-label").hidden = !settings || spielart !== "landung";
     $("selection").hidden = mode !== "ready" && mode !== "error";
     $("choose-topic").hidden = !["paused", "won", "lost"].includes(mode);
     $("overlay").hidden = false; clearInput();
@@ -396,7 +404,8 @@
   function aimAt(i) {
     if (mode !== "playing" || !row || !player || !row.platforms[i]) return;
     const p = row.platforms[i];
-    player.x = Math.max(28, Math.min(W - 28, p.x + p.width / 2));
+    if (sinkt) return;
+    ziel = Math.max(28, Math.min(W - 28, p.x + p.width / 2)); landenBeiAnkunft = false;
     $("status").textContent = `Feld ${i + 1} gewählt · „${p.text}“`;
   }
 
@@ -422,7 +431,7 @@
     karte.classList.remove("neu"); void karte.offsetWidth; karte.classList.add("neu");
     zeigePunkte();
     $("progress").textContent = `Aufgabe ${index + 1} von ${questions.length}`;
-    $("status").textContent = "Füße auf eine richtige Plattform!";
+    $("status").textContent = AUFTRAG[spielart];
     renderHeight = Math.max(H, row.y - camera + 16 + rowHeight(row) + 24);
     renderAnswerControls();
     resizeCanvas();
@@ -444,7 +453,6 @@
     }
 
     spielart = $("gamemode") && $("gamemode").value === "landung" ? "landung" : "sprung";
-    schnellLanden = $("quickland") ? !!$("quickland").checked : true;
     uebernehmeSpielart(); speichereSpielstand();
 
     thinking = Number($("thinking").value); 
@@ -458,14 +466,16 @@
       ? { x: W / 2, y: ROW_Y - HOVER, vy: 0 }
       : { x: W / 2, y: START_Y, vy: -JUMP };
     hold = spielart === "landung" ? SINK_TIME : 0;
-    sinkt = false; apexUsed = false; failText = ""; celebration = 0; accumulator = 0;
+    sinkt = false; ziel = null; gewaehlt = null; landenBeiAnkunft = false; apexUsed = false; failText = ""; celebration = 0; accumulator = 0;
     mode = "playing"; clearInput(); $("overlay").hidden = true;
     $("pause").disabled = false; $("pause").textContent = "Pause"; setQuestion(); canvas.focus({preventScroll:true});
   }
   
-  // Vorzeitiges Absinken: nur im Landeanflug und nur, wenn erlaubt.
+  // Landen auslösen: nur im Landeanflug. Ist Kronk noch unterwegs zu einer
+  // angetippten Tafel, landet er, sobald er über ihr steht.
   function starteSinkflug() {
-    if (mode !== "playing" || spielart !== "landung" || sinkt || !schnellLanden || !player) return;
+    if (mode !== "playing" || spielart !== "landung" || sinkt || !player) return;
+    if (ziel !== null) { landenBeiAnkunft = true; return; }
     hold = 0; sinkt = true;
     setzeStatus("Kronk sinkt – jetzt zählt die Karte unter ihm!");
   }
@@ -533,7 +543,7 @@
       ? { x: W / 2, y: row.y - HOVER, vy: 0 }
       : { x: W / 2, y: row.y + GAP, vy: -JUMP };
     hold = spielart === "landung" ? SINK_TIME : 0;
-    sinkt = false; apexUsed = false; failText = ""; celebration = 0;
+    sinkt = false; ziel = null; gewaehlt = null; landenBeiAnkunft = false; apexUsed = false; failText = ""; celebration = 0;
     accumulator = 0; last = 0; facing = 1;
     consecutiveCorrect = 0; currentThinking = thinking;
     mode = "playing"; clearInput(); $("overlay").hidden = true;
@@ -564,7 +574,7 @@
         text += ` Gesamtzeit ${zeitText(laufzeit)}.`;
         text += neu ? " Das ist deine neue Bestzeit!" : ` Deine Bestzeit für diese Sammlung: ${zeitText(beste)}.`;
       }
-      showPanel("Ganz oben angekommen!", text, "Noch einmal spielen", true);
+      showPanel(spielart === "landung" ? "Sicher gelandet!" : "Ganz oben angekommen!", text, "Noch einmal spielen", true);
     } else {
       showFeedback();
     }
@@ -585,7 +595,17 @@
     const right = keys.has("ArrowRight") || [...pointers.values()].includes(1);
     const direction = Number(right) - Number(left);
     if (direction) facing = direction;
-    player.x = Math.max(28, Math.min(W - 28, player.x + direction * SPEED * dt));
+    if (direction) { ziel = null; landenBeiAnkunft = false; }
+    if (ziel !== null) {
+      const rest = ziel - player.x, weg = ZIELFLUG * dt;
+      if (Math.abs(rest) > 1) facing = Math.sign(rest);
+      if (Math.abs(rest) <= weg) {
+        player.x = ziel; ziel = null;
+        if (landenBeiAnkunft) { landenBeiAnkunft = false; starteSinkflug(); }
+      } else player.x += Math.sign(rest) * weg;
+    } else if (!(spielart === "landung" && sinkt)) {   // Im Sinkflug ist die Wahl getroffen.
+      player.x = Math.max(28, Math.min(W - 28, player.x + direction * SPEED * dt));
+    }
     const previousY = player.y;
     
     if (spielart === "landung") {
@@ -596,9 +616,9 @@
       } else {
         hold = Math.max(0, hold - dt);
         setzeStatus(hold
-          ? `Landeanflug · ${Math.ceil(hold)} s · ${aimLabel()}`
+          ? `${aimLabel()} · jetzt „Landen“ drücken`
           : "Kronk sinkt – jetzt zählt die Karte unter ihm!");
-        if (!hold) sinkt = true;
+        if (!hold && ziel === null) sinkt = true;
       }
     } else if (hold > 0) {
       hold = Math.max(0, hold - dt);
@@ -645,12 +665,15 @@
           player.y = row.y; player.vy = -JUMP; hold = 0; apexUsed = false; celebration = .5;
           oldRows.push(row); oldRows = oldRows.slice(-1); index++;
           if (index === questions.length) { finish(true); return; }
-          row = makeRow(row.y - GAP, player.x);
+          // Springen führt nach oben, der Landeanflug nach unten.
+          row = makeRow(spielart === "landung" ? row.y + ABSTIEG : row.y - GAP, player.x);
           camera = row.y - ROW_Y;
+          ziel = null;
           if (spielart === "landung") {
             // Nur optisch: Kronk gleitet in die neue Schwebehöhe, statt zu springen.
             versatz = player.y - (row.y - HOVER);
             player.y = row.y - HOVER; player.vy = 0; sinkt = false; hold = SINK_TIME;
+            ziel = null; gewaehlt = null; landenBeiAnkunft = false;
           }
           setQuestion();
         } else {
@@ -859,7 +882,8 @@
     ctx.fillStyle = "rgba(190,176,220,.55)"; kreis(468, 84, 6); kreis(487, 101, 8); kreis(488, 80, 4);
     ctx.globalAlpha = 1;
 
-    const boden = -sicht * .34;
+    // Im Landeanflug kommt der Boden mit jeder Aufgabe näher.
+    const boden = (spielart === "landung" ? hoehe * questions.length * GAP : -sicht) * .34;
     if (boden < 420) {
       bruecke(206 + boden * .8);
       huegel(404 + boden, 16, 92, .4, "#a9d3b4", height + 420);
@@ -886,9 +910,15 @@
     ctx.fillStyle = "rgba(23,43,89,.22)"; roundPath(x - 1, top - 1, 11, h + 2, 6); ctx.fill();
     ctx.fillStyle = "rgba(255,255,255,.75)"; roundPath(x, top, 9, h, 5); ctx.fill();
     const y = bottom - h * klemme(hoehe);
-    ctx.fillStyle = ORANGE; roundPath(x, y, 9, bottom - y, 5); ctx.fill();
+    const ab = spielart === "landung";
+    ctx.fillStyle = ORANGE; roundPath(x, ab ? top : y, 9, ab ? y - top : bottom - y, 5); ctx.fill();
     ctx.fillStyle = "#ffffff"; kreis(x + 4.5, y, 9);
     ctx.fillStyle = ORANGE; kreis(x + 4.5, y, 6);
+    if (ab) {                // Landeplatz ganz unten
+      ctx.fillStyle = RED; roundPath(x - 9, bottom + 8, 27, 7, 3.5); ctx.fill();
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(x, bottom + 8, 9, 7);
+      return;
+    }
     // Ziel-Fähnchen ganz oben
     ctx.fillStyle = RED;
     ctx.beginPath(); ctx.moveTo(x + 4, top - 34); ctx.lineTo(x - 16, top - 27); ctx.lineTo(x + 4, top - 20); ctx.fill();
@@ -963,8 +993,10 @@
         ctx.globalAlpha = 1 - t * t;
         tafel(r, p, i, p.x, y + 12 * Math.sin(Math.min(1, t * 2) * Math.PI) , cardHeight(r, p));
       }
-      ctx.globalAlpha = .7 * t; ctx.fillStyle = ORANGE;
-      roundPath(p.x + 6, y, p.width - 12, 8, 4); ctx.fill();
+      if (spielart !== "landung") {
+        ctx.globalAlpha = .7 * t; ctx.fillStyle = ORANGE;
+        roundPath(p.x + 6, y, p.width - 12, 8, 4); ctx.fill();
+      }
       ctx.restore();
     });
   }
@@ -988,6 +1020,11 @@
     if (py > rowY - 4) return;
     const target = targetPlatform();
     if (!target) return;
+    if (spielart === "landung") {   // Peilstrahl von Kronk zur gewählten Tafel
+      ctx.save(); ctx.fillStyle = vGradient(py, rowY, [[0, "rgba(255,214,102,0)"], [1, "rgba(255,214,102,.75)"]]);
+      ctx.beginPath(); ctx.moveTo(player.x - 12, py + 6); ctx.lineTo(player.x + 12, py + 6);
+      ctx.lineTo(target.x + target.width - 6, rowY); ctx.lineTo(target.x + 6, rowY); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
     const h = cardHeight(row, target), puls = RUHIG ? .5 : .5 + .5 * Math.sin(uhr * 7);
     ctx.save(); ctx.strokeStyle = ORANGE;
     ctx.globalAlpha = .3; ctx.lineWidth = 9 + puls * 5; roundPath(target.x - 4, rowY - 4, target.width + 8, h + KANTE + 8, 20); ctx.stroke();
@@ -999,6 +1036,12 @@
     if (mode !== "playing" || !row || failText || !targetPlatform()) return;
     const rowY = row.y - sicht, py = player.y + versatz - sicht;
     if (py > rowY - 4) return;
+    if (spielart === "landung") {   // Zielscheibe statt Schatten
+      const mitte = Math.min(Math.max(player.x, 40), W - 40);
+      ctx.save(); ctx.translate(mitte, rowY + SURFACE / 2); ctx.scale(1, .5);
+      for (const [r, farbe] of [[22, "#ffffff"], [16, RED], [10, "#ffffff"], [5, RED]]) { ctx.fillStyle = farbe; kreis(0, 0, r); }
+      ctx.restore(); return;
+    }
     const near = Math.max(.18, Math.min(1, 1 - (rowY - py) / 380));
     ctx.save(); ctx.globalAlpha = .25 + near * .3; ctx.fillStyle = "#0b1736";
     ctx.beginPath(); ctx.ellipse(player.x, rowY + SURFACE / 2, 16 + near * 14, 4 + near * 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -1008,17 +1051,31 @@
   // Denkpause: nur die verbleibenden Sekunden unter Kronk, ohne Ring.
   function drawHold() {
     if (!(hold > 0) || !player) return;
+    const landung = spielart === "landung";
+    if (landung && hold > 3) return;   // erst die letzten drei Sekunden warnen
     const cx = player.x, chipY = player.y + versatz - sicht + 10;
     ctx.save();
     ctx.fillStyle = "#ffffff"; roundPath(cx - 23, chipY - 2, 46, 34, 17); ctx.fill();
-    ctx.fillStyle = BLUE; roundPath(cx - 21, chipY, 42, 30, 15); ctx.fill();
+    ctx.fillStyle = landung ? RED : BLUE; roundPath(cx - 21, chipY, 42, 30, 15); ctx.fill();
     ctx.fillStyle = "#ffffff"; ctx.font = '800 19px system-ui, sans-serif'; ctx.textAlign = "center";
     ctx.fillText(String(Math.ceil(hold)), cx, chipY + 21);
     ctx.restore();
   }
 
   // Serie: sichtbare Belohnung für mehrere richtige Antworten hintereinander
+  function drawUhr() {
+    const beste = selected && bestzeiten[selected.id], text = zeitText(laufzeit);
+    ctx.save(); ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(16,30,66,.72)"; roundPath(14, 14, 104, beste ? 62 : 42, 16); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(35, 36, 9, 0, Math.PI * 2);
+    const w = laufzeit * Math.PI * 2 / 10 - Math.PI / 2;
+    ctx.moveTo(35, 36); ctx.lineTo(35 + Math.cos(w) * 7, 36 + Math.sin(w) * 7); ctx.moveTo(35, 27); ctx.lineTo(35, 22); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.font = '800 23px system-ui, sans-serif'; ctx.fillText(text, 53, 44);
+    if (beste) { ctx.font = '700 13px system-ui, sans-serif'; ctx.fillStyle = "#ffd866"; ctx.fillText(`Bestzeit ${zeitText(beste)}`, 26, 66); }
+    ctx.restore();
+  }
   function drawStreak() {
+    if (spielart === "landung") { if (row) drawUhr(); return; }
     if (mode !== "playing" || consecutiveCorrect < 2) return;
     const text = `Serie × ${consecutiveCorrect}`;
     ctx.save(); ctx.font = UI_FONT;
@@ -1073,13 +1130,14 @@
 
   // Führt Kamera, Federung und Effekte weich nach; ändert nie die Spielphysik.
   function aktualisiereOptik(dt) {
-    if (!player) { sicht = camera; versatz = 0; stauch = 0; neigung = 0; hoehe = 0; letztesX = null; effekte = []; return; }
+    if (!player) { sicht = camera; versatz = 0; stauch = 0; neigung = 0; hoehe = spielart === "landung" ? 1 : 0; letztesX = null; effekte = []; return; }
     if (mode !== "playing") return;
     uhr += dt;
-    const ziel = questions.length ? index / questions.length : 0;
+    const weg = questions.length ? index / questions.length : 0;
+    const zielHoehe = spielart === "landung" ? 1 - weg : weg;
     if (RUHIG || Math.abs(camera - sicht) > GAP * 3) { sicht = camera; versatz = 0; }
     else { sicht += (camera - sicht) * (1 - Math.exp(-dt * 8)); versatz *= Math.exp(-dt * 8); }
-    hoehe += (ziel - hoehe) * (RUHIG ? 1 : 1 - Math.exp(-dt * 3));
+    hoehe += (zielHoehe - hoehe) * (RUHIG ? 1 : 1 - Math.exp(-dt * 3));
     stauch = Math.max(0, stauch - dt * 4.5);
     const tempo = letztesX === null || !dt ? 0 : (player.x - letztesX) / dt / SPEED;
     letztesX = player.x;
@@ -1095,6 +1153,27 @@
       effekt({ art: "funkel", x: player.x + (Math.random() - .5) * 70, y: player.y + versatz - 15 - Math.random() * 60,
         vy: 30, farbe: spur[Math.floor(Math.random() * spur.length)], r: 6 + Math.random() * 6, dauer: .7 });
     }
+  }
+
+  // Fallschirm: offen beim Schweben, zusammengezogen im Sinkflug.
+  function fallschirm(offen) {
+    const breite = mische(26, 74, offen), y = -148 - (1 - offen) * 8;
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.8; ctx.beginPath();
+    for (const k of [-1, -.34, .34, 1]) { ctx.moveTo(k * breite, y + 8); ctx.lineTo(k * 12, -58); }
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(-breite, y + 8); ctx.bezierCurveTo(-breite, y - 56, breite, y - 56, breite, y + 8);
+    for (let k = 3; k >= 1; k--) {
+      const rechts = -breite + breite * 2 * k / 3, links = rechts - breite * 2 / 3;
+      ctx.quadraticCurveTo((rechts + links) / 2, y - 6, links, y + 8);
+    }
+    ctx.closePath(); ctx.clip();
+    [ORANGE, "#ffffff", "#d3392c", "#ffffff", ORANGE].forEach((farbe, k) => {
+      ctx.fillStyle = farbe; ctx.fillRect(-breite + k * breite * .4, y - 60, breite * .4 + 1, 80);
+    });
+    ctx.fillStyle = vGradient(y - 45, y + 10, [[0, "rgba(255,255,255,.28)"], [1, "rgba(16,30,66,.22)"]]);
+    ctx.fillRect(-breite, y - 60, breite * 2, 80);
+    ctx.restore();
   }
 
   function drawKronk() {
@@ -1115,7 +1194,11 @@
       if (failText) dreh = facing * .35;
       if (hold > 0) sy += Math.sin(uhr * 9) * .02;
     } else dreh = 0;
-    ctx.save(); ctx.translate(player.x, y); ctx.rotate(dreh);
+    ctx.save(); ctx.translate(player.x, y);
+    const landung = spielart === "landung" && !failText && mode !== "won";
+    if (landung && !RUHIG) dreh = -neigung * .8 + (sinkt ? 0 : Math.sin(uhr * 1.7) * .05);
+    ctx.rotate(dreh);
+    if (landung) fallschirm(sinkt ? Math.max(0, 1 - (HOVER - (row.y - player.y)) / 60) : 1);
     // Das Sprungbild blickt von Haus aus nach links, die anderen nach rechts.
     ctx.scale((hoch ? -facing : facing) * sx, sy);
     ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
@@ -1179,8 +1262,11 @@
         if (hit !== -1) {
           e.preventDefault();
           clearInput();
-          aimAt(hit);
-          starteSinkflug();
+          // Landeanflug: Erst wählen, dann landen – mit „Landen“ oder einem
+          // zweiten Tipp auf die Tafel, über der Kronk schon steht.
+          const p = row.platforms[hit], amZiel = ziel ?? player.x;
+          if (spielart === "landung" && gewaehlt === p && amZiel >= p.x && amZiel <= p.x + p.width) starteSinkflug();
+          else { aimAt(hit); gewaehlt = p; }
           return;
         }
       }
@@ -1204,7 +1290,7 @@
   }
 
   window.addEventListener("keydown", e => {
-    if ($("unlock-dialog").open || $("feedback-dialog").open || ["SELECT", "INPUT"].includes(e.target.tagName)) return;
+    if ($("unlock-dialog").open || $("feedback-dialog").open || $("einweisung").open || ["SELECT", "INPUT"].includes(e.target.tagName)) return;
     if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); if (mode === "playing") keys.add(e.key); }
     // Außerhalb der Runde muss die Leertaste Knöpfe wie „Los geht’s!“ auslösen.
     if (mode === "playing" && ["ArrowDown", " ", "Spacebar"].includes(e.key)) { e.preventDefault(); if (!e.repeat) starteSinkflug(); }
@@ -1279,13 +1365,8 @@
     // Der Einstellungsblock unter dem Startknopf wechselt mit.
     if (["ready", "won", "lost", "paused"].includes(mode)) {
       $("time-label").hidden = spielart === "landung";
-      $("quickland-label").hidden = spielart !== "landung";
     }
     if (mode === "ready") $("panel-text").textContent = ERKLAERUNG[spielart];
-  });
-  $("quickland").addEventListener("change", e => {
-    schnellLanden = !!e.target.checked;
-    uebernehmeSpielart(); speichereSpielstand();
   });
 
   $("subject").addEventListener("change", updateGrades);
@@ -1293,7 +1374,26 @@
   $("topic").addEventListener("change", updateSelected);
   $("choose-topic").addEventListener("click", chooseTopic);
   $("pause").addEventListener("click", pause);
-  $("start").addEventListener("click", () => mode === "paused" ? pause() : start());
+  // Einweisung: zeigt je Spielart einmal pro Besuch, was zu tun ist.
+  const eingewiesen = new Set();
+  function losOderEinweisung() {
+    const art = $("gamemode").value, dialog = $("einweisung");
+    if (mode !== "ready" || !selected || eingewiesen.has(art)) { start(); return; }
+    dialog.className = `einweisung ${art}`;
+    $("einweisung-titel").textContent = art === "landung" ? "Kronk landet" : "Kronk springt";
+    $("einweisung-ziel").textContent = art === "landung" ? "Lande schnell und sicher unten!" : "Hüpfe bis zu den Sternen!";
+    $("einweisung-schritte").replaceChildren(...(art === "landung"
+      ? ["Kronk schwebt. Tippe auf die richtige Tafel.", "Drücke auf „Landen“. Erst dann geht es runter.", "Die Uhr läuft: Schaffst du eine neue Bestzeit?"]
+      : ["Kronk springt von allein und fällt wieder herunter.", "Lenke ihn rechtzeitig über die richtige Tafel.", "Mit jeder richtigen Antwort geht es höher."]).map(text => {
+        const li = document.createElement("li"); li.textContent = text; return li;
+      }));
+    $("einweisung-kronk").src = `assets/${aktiverKronk}-normal.png`;
+    dialog.showModal();
+  }
+  $("einweisung-los").addEventListener("click", () => {
+    eingewiesen.add($("gamemode").value); $("einweisung").close(); start();
+  });
+  $("start").addEventListener("click", () => mode === "paused" ? pause() : losOderEinweisung());
 
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(entries => {

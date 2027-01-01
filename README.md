@@ -8,10 +8,10 @@ Ein Lern-Jump-Spiel mit dem Schulmaskottchen Kronk. Reines HTML, CSS und JavaScr
 
 Im Startbildschirm wird oben die **Spielart** gewählt; die Wahl bleibt für das nächste Mal gespeichert.
 
-- **Springen** – der bisherige Modus. Kronk hüpft von unten nach oben, am Sprungscheitel hält er für die eingestellte Denkpause an.
-- **Landeanflug (auf Zeit)** – Kronk schwebt über den Antwortkarten und wandert seitlich, solange gehalten wird. Nach **10 Sekunden** sinkt er von allein auf die Karte unter ihm. Ist **Sofort landen erlauben** aktiv (Standard), geht es mit dem Knopf **▼**, der Taste **↓** oder der Leertaste schon vorher runter. Im Hintergrund läuft die Rundenzeit mit und steht neben den Punkten; am Ende zeigt der Abschluss die **Gesamtzeit** und die **Bestzeit** für diese Sammlung, die im Browser gespeichert wird. Eine falsche Karte beendet die Runde wie beim Springen – mit Lernpause, Lösung und der Möglichkeit, die Aufgabe zu wiederholen.
+- **Kronk springt** – Kronk springt von allein, die Spielenden lenken nur nach links und rechts. Mit jeder richtigen Antwort geht es höher, vom Boden bis zu den Sternen. Am Sprungscheitel hält er für die eingestellte Denkpause an.
+- **Kronk landet (gegen die Uhr)** – Kronk schwebt am Fallschirm und sinkt von den Sternen bis zur Hochbrücke. Erst ein Ziel wählen (Tafel antippen, ← → oder Ziffer), dann die Landung selbst auslösen: großer Knopf **Landen**, **↓**, Leertaste oder ein zweiter Tipp auf dieselbe Tafel. Nach **10 Sekunden** sinkt er von allein. Die Uhr steht im Spielfeld; am Ende erscheinen **Gesamtzeit** und **Bestzeit** für diese Sammlung.
 
-Beide Spielarten nutzen dieselben Sammlungen, dieselbe Steuerung zur Seite, dieselben Punkte und dieselbe Freischaltung der Kronk-Figuren.
+Vor der ersten Runde jeder Spielart zeigt eine kurze Einweisung mit Vorführung, was zu tun ist (einmal pro Besuch). Beide Spielarten nutzen dieselben Sammlungen, dieselben Punkte und dieselbe Freischaltung der Kronk-Figuren. Eine falsche Tafel führt in beiden zur Lernpause mit Lösung.
 
 ## Spielen und auswählen
 
